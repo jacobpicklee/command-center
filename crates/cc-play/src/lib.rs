@@ -5,14 +5,26 @@
 mod account;
 mod clash;
 mod files;
+mod memory;
+mod net;
+mod paths;
+mod process;
+mod progress;
 mod run;
+mod sha1;
+mod staging;
+#[cfg(test)]
+mod testing;
+mod unpack;
+mod update;
 
 use cc_net::Client;
 use std::fmt;
 use std::path::PathBuf;
+use windows::Win32::Foundation::WIN32_ERROR;
 
 pub use account::{add_account, remove_account, rename_account};
-pub use files::{Check, Progress, check, update};
+pub use files::{Check, Progress, check, forget_checked, update};
 pub use run::{Running, is_running, start, status};
 
 /// Every game there is, in the order the overlay lists them.
@@ -54,6 +66,14 @@ impl From<cc_net::Error> for Error {
 /// What signs an account in instead of its password. Only Credential Manager keeps it.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Token(String);
+
+impl Token {
+    /// `None` if it could not be one. It goes into a header, so a line break in it would be dangerous.
+    fn new(text: String) -> Option<Token> {
+        let fits = (1..=2000).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_graphic());
+        fits.then_some(Token(text))
+    }
+}
 
 impl fmt::Debug for Token {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -111,4 +131,50 @@ pub struct Launch {
     pub folder: PathBuf,
     /// Added to ours.
     pub environment: Vec<(&'static str, String)>,
+}
+
+fn failed<T>(why: impl Into<String>) -> Result<T> {
+    Err(Error::Failed(why.into()))
+}
+
+/// One line for the log. Never with a token, a password, an account's name or what a server said about one.
+fn note(text: &str) {
+    #[cfg(not(test))]
+    cc_base::log!("{text}");
+    // The log belongs to the user. Tests look at what would be in it instead.
+    #[cfg(test)]
+    testing::NOTES.lock().unwrap_or_else(|e| e.into_inner()).push(text.into());
+}
+
+/// Windows' own words, without the code that `io::Error` adds.
+fn reason(e: &std::io::Error) -> String {
+    let Some(code) = e.raw_os_error() else { return e.to_string() };
+    let text = windows::core::Error::from(WIN32_ERROR(code as u32)).message();
+    if text.is_empty() { e.to_string() } else { text.trim_end_matches('.').to_string() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_token_never_shows() {
+        let token = Token::new("invented-secret".into()).unwrap();
+        assert_eq!(format!("{token:?} {:?}", Some(&token)), "Token(..) Some(Token(..))");
+    }
+
+    #[test]
+    fn only_what_fits_into_a_header_is_a_token() {
+        for wrong in ["", "a b", "a\r\nHost: elsewhere", "a\0", "ünï"] {
+            assert!(Token::new(wrong.into()).is_none(), "{wrong:?}");
+        }
+        assert!(Token::new("x".repeat(2001)).is_none());
+        assert!(Token::new("abc.DEF-123_=".into()).is_some());
+    }
+
+    #[test]
+    fn reasons_have_no_codes() {
+        let text = reason(&std::io::Error::from_raw_os_error(5));
+        assert!(!text.is_empty() && !text.contains('5') && !text.contains("os error"), "{text}");
+    }
 }
