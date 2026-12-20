@@ -73,6 +73,7 @@ fn main() -> Result<()> {
             }
         });
         println!("{}", if result.is_ok() { "done" } else { "FAILED" });
+        call(Cmd::Music(false));
         call(Cmd::Quit);
     });
     app.run();
