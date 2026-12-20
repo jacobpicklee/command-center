@@ -422,8 +422,8 @@ bitmaps and of everything else that only the page needed. `ctx.act(Action::Page(
 
 **A new game.** Copy `crates/cc-play/src/clash.rs`, describe the game in it, and add it to `GAMES` in `lib.rs`.
 Accounts, groups, updating and the pages come with it. Let the game say no more than it has to: what another game could
-need too belongs in the shared code. Treat every answer of a server as if it were made to do harm, and never put a token, a
-password or a user name into an error or the log.
+need too belongs in the shared code. Treat every answer of a server as if it were made to do harm, and never put a
+token, a password or a user name into an error or the log.
 
 **State from a service.** Start it in `load` and keep it. Its news arrive as messages.
 

@@ -2,13 +2,13 @@
 
 # command-center
 
-A native, low-memory command center for Windows 11: top bar, dock, search, Start menu, notifications and quick
-settings in one small Rust program. Catppuccin Mocha, few settings, and plain Windows again whenever it is closed or
-something breaks.
+A native, low-memory command center for Windows 11: top bar, dock, search, Start menu, notifications, quick settings,
+Spotify and a launcher for games in one small Rust program. Catppuccin Mocha, few settings, and plain Windows again
+whenever it is closed or something breaks.
 
 | Shortcut | Opens |
 |---|---|
-| Ctrl+\` | The overlay: modules on and off, and the settings |
+| Ctrl+\` | The overlay: modules, settings, music and games |
 | Ctrl+Tab | Search |
 | Win | Start menu |
 | Win+N | Notifications and calendar |
@@ -22,10 +22,12 @@ Each one loads and unloads on its own from the overlay. With a module off, Windo
 
 | Module | What it does |
 |---|---|
-| **Bars** | A top bar and a dock on every monitor. The bar shows media, the active window, the clock, tray icons, disks, network, volume and notifications. The dock shows pinned and running apps |
+| **Bars** | A top bar and a dock on every monitor. The bar shows what is playing, the clock, tray icons, disks, network, volume and notifications. The dock shows pinned and running apps |
 | **Launcher** | Finds apps and files, calculates, and runs commands |
 | **Start** | Search, pinned apps, all apps and power buttons on the Win key |
 | **Center** | Notifications with a calendar, and quick settings |
+| **Music** | Plays Spotify on this PC, with a small player and the queue. Also shows what other programs play |
+| **Games** | Updates and starts games, with one account or several at once |
 
 Good to know:
 
@@ -34,6 +36,25 @@ Good to know:
 - **Dock:** right-click an app to pin it. Middle-click opens a new window. Clicking the active app minimizes it.
 - **Tray:** middle-click an icon to hide it. The chevron shows hidden ones.
 - **Volume:** scroll over it to change it, middle-click to mute.
+- **What is playing:** click it for the player and what is up next, middle-click to pause.
+
+### Spotify
+
+Needs Soloist, which is Spotify's player without a window, and an API key for it.
+
+1. On the **Music** page of the overlay, say where `soloist.exe` is and paste the key.
+2. In Spotify on any device in the same network, pick **command-center** in the list of devices.
+
+Soloist remembers who signed in, so this is needed once. From then on this PC is one of your Spotify devices while
+command-center runs.
+
+### Games
+
+The first game is Corporate Clash. Add an account on its page, and it can also install the game. **Play** looks for an
+update first, installs it and then starts. Accounts that belong together can be a group and start with one click, each
+window in a quarter of the screen.
+
+A password is sent to the game's server once and not kept. The key it answers with is in Windows Credential Manager.
 
 ## Install
 
@@ -49,13 +70,14 @@ If Windows does not allow scripts, use `powershell -ExecutionPolicy Bypass -File
 This builds the program, puts it in `%LOCALAPPDATA%\Programs\command-center` and starts it. Run it again to update.
 Turn on **Start with Windows** in the overlay to have it at every login.
 
-To remove it, turn **Start with Windows** off, choose **Quit** in the overlay, and delete that folder together with
-the two below.
+To remove it, remove your accounts on the pages of the games, turn **Start with Windows** off, choose **Quit** in the
+overlay, and delete that folder together with the two below. Games stay installed.
 
 | Path | Holds |
 |---|---|
 | `%APPDATA%\command-center` | Settings: `config.toml` |
-| `%LOCALAPPDATA%\command-center` | Log, usage counts, and the state of the Windows taskbar while it is hidden |
+| `%LOCALAPPDATA%\command-center` | Log, usage counts, what was found when checking games, and the state of the Windows taskbar while it is hidden |
+| Credential Manager, `command-center:…` | One entry for each account of a game |
 
 ## If something goes wrong
 
@@ -82,4 +104,4 @@ reasons for a failure are in `%LOCALAPPDATA%\command-center\log.txt`.
 ## License
 
 [MIT](LICENSE). Colours are [Catppuccin](https://github.com/catppuccin/catppuccin) Mocha. Licences of included code are in
-[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). The icon of a game belongs to those who make the game.
