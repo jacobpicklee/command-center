@@ -266,7 +266,7 @@ impl Music {
             Some(_) => Activity::Paused,
             None => Activity::Nothing,
         };
-        self.choice.update(self.spotify.activity(), program);
+        self.choice.update(self.spotify.activity(), program, self.panel.is_some());
         self.tell();
         self.draw();
         if self.page_open {
@@ -339,6 +339,7 @@ impl Music {
         self.send_seek();
         self.panel = None;
         self.ctx.cancel(TICK);
+        self.changed();
     }
 
     fn draw(&mut self) {
@@ -380,6 +381,7 @@ impl Music {
                 playing: program.playing,
                 can_previous: program.can_prev,
                 can_next: program.can_next,
+                spotify: self.spotify.can_toggle().then_some(&playback.track).filter(|t| !t.title.is_empty()),
             }),
             _ => player::View::Note(Note::about(&state.link, playback.logged_in, &device)),
         };
@@ -502,6 +504,7 @@ impl Music {
             TAB_NEXT => return self.turn_to(Tab::Next),
             player::TOGGLE => return self.toggle(),
             // The overlay takes the keyboard, and that closes the player.
+            player::RESUME => return self.send(self.spotify.toggle()),
             player::SETTINGS => return self.ctx.act(Action::Page(PAGE)),
             _ => {}
         }

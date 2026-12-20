@@ -149,11 +149,16 @@ fn other_shots() -> Result<()> {
         playing: true,
         can_previous: false,
         can_next: true,
+        spotify: None,
     };
     save("program", None, &View::Program(program()))?;
     let untitled = Program { title: "vlc", artist: "", app: "vlc", cover: None, playing: false, ..program() };
     save("program-untitled", Some(player::TOGGLE), &View::Program(untitled))?;
     save("program-long", None, &View::Program(Program { title: LONG, artist: LONG, app: LONG, ..program() }))?;
+    let paused = |title: &str| Track { title: title.into(), artist: "The Keepers".into(), ..Default::default() };
+    let (song, long) = (paused("Lighthouse"), paused(LONG));
+    save("program-spotify", None, &View::Program(Program { spotify: Some(&song), ..program() }))?;
+    save("program-spotify-long", Some(player::RESUME), &View::Program(Program { spotify: Some(&long), ..program() }))?;
 
     let why = "Soloist ended by itself. Trying again. Check the API key and the installed version if this goes on.";
     for (name, link, logged_in) in [

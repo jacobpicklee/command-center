@@ -16,7 +16,8 @@ pub enum Activity {
 }
 
 /// Spotify is shown whenever it plays, and another program only while it plays and Spotify does not. While nothing
-/// plays the last one stays, so a pause does not make the bar jump.
+/// plays the last one stays, so a pause does not make the bar jump. An open player stays with Spotify as well, or its
+/// buttons would change under the pointer.
 #[derive(Default)]
 pub struct Choice(Option<Source>);
 
@@ -25,12 +26,15 @@ impl Choice {
         self.0
     }
 
-    pub fn update(&mut self, spotify: Activity, program: Activity) {
+    pub fn update(&mut self, spotify: Activity, program: Activity, player_open: bool) {
         use Activity::{Nothing, Playing};
         let of = |source| if source == Source::Spotify { spotify } else { program };
         let find =
             |wanted: fn(Activity) -> bool| [Source::Spotify, Source::Program].into_iter().find(|s| wanted(of(*s)));
         let last = self.0.filter(|source| of(*source) != Nothing);
+        if player_open && last == Some(Source::Spotify) {
+            return;
+        }
         self.0 = find(|a| a == Playing).or(last).or(find(|a| a != Nothing));
     }
 }
@@ -45,7 +49,7 @@ mod tests {
     fn run(steps: &[(Activity, Activity)]) -> Vec<Option<Source>> {
         let mut choice = Choice::default();
         let step = |&(spotify, program): &(Activity, Activity)| {
-            choice.update(spotify, program);
+            choice.update(spotify, program, false);
             choice.now()
         };
         steps.iter().map(step).collect()
@@ -78,6 +82,22 @@ mod tests {
         let shown =
             run(&[(Playing, Nothing), (Playing, Playing), (Paused, Playing), (Playing, Playing), (Playing, Paused)]);
         assert_eq!(shown, [Some(Spotify), Some(Spotify), Some(Program), Some(Spotify), Some(Spotify)]);
+    }
+
+    #[test]
+    fn an_open_player_stays_with_spotify() {
+        let mut choice = Choice::default();
+        choice.update(Playing, Playing, true);
+        choice.update(Paused, Playing, true);
+        assert_eq!(choice.now(), Some(Spotify));
+        choice.update(Paused, Playing, false);
+        assert_eq!(choice.now(), Some(Program), "closed");
+        choice.update(Paused, Playing, true);
+        assert_eq!(choice.now(), Some(Program), "opened with the other program");
+        choice.update(Playing, Playing, true);
+        assert_eq!(choice.now(), Some(Spotify));
+        choice.update(Nothing, Playing, true);
+        assert_eq!(choice.now(), Some(Program), "signed out");
     }
 
     #[test]

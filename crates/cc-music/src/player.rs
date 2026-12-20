@@ -21,6 +21,7 @@ pub const REPEAT: Id = 8;
 pub const MUTE: Id = 9;
 pub const VOLUME: Id = 10;
 pub const SETTINGS: Id = 11;
+pub const RESUME: Id = 12;
 pub const QUEUE: Id = 100;
 
 const PAD_X: f32 = 16.0;
@@ -31,6 +32,9 @@ const CONTROLS: f32 = 48.0;
 pub const ROW: f32 = 46.0;
 const LIST: f32 = HEIGHT - 3.0 * PAD_Y - TABS;
 const ERROR: f32 = 34.0;
+/// The line that goes back to Spotify, and the space above it.
+const RESUME_LINE: f32 = 36.0;
+const RESUME_GAP: f32 = 8.0;
 const SMALL: Style = Style::new(11.5, OVERLAY1);
 const NOTE: Style = Style::new(12.5, SUBTEXT0);
 
@@ -73,6 +77,8 @@ pub struct Program<'a> {
     pub playing: bool,
     pub can_previous: bool,
     pub can_next: bool,
+    /// What Spotify would go on with.
+    pub spotify: Option<&'a Track>,
 }
 
 /// Nothing to play, and what to do about it.
@@ -113,7 +119,10 @@ impl Note {
 pub fn height(view: &View) -> f32 {
     match view {
         View::Spotify(_) => HEIGHT,
-        View::Program(_) => 2.0 * PAD_Y + COVER + 12.0 + CONTROLS,
+        View::Program(v) => {
+            let resume = if v.spotify.is_some() { RESUME_GAP + RESUME_LINE } else { 0.0 };
+            2.0 * PAD_Y + COVER + 12.0 + CONTROLS + resume
+        }
         View::Note(note) => {
             let text = paragraph_height(&note.text, WIDTH - 2.0 * PAD_X, &NOTE, 5);
             2.0 * PAD_Y + 28.0 + text + 6.0 + if note.button { 46.0 } else { 0.0 }
@@ -146,6 +155,10 @@ pub fn paint(view: &View, c: &Canvas) {
             button(c, PREVIOUS, cells[1], '\u{f048}', 17.0, v.can_previous, TEXT);
             toggle(c, cells[2], v.playing, true);
             button(c, NEXT, cells[3], '\u{f051}', 17.0, v.can_next, TEXT);
+            if let Some(track) = v.spotify {
+                r.take_top(RESUME_GAP);
+                resume(track, c, r.take_top(RESUME_LINE));
+            }
         }
         View::Note(note) => {
             c.text(note.title, r.take_top(24.0), Style::new(15.0, TEXT).bold());
@@ -265,6 +278,19 @@ fn playing(v: &Spotify, c: &Canvas, mut r: Rect) {
     let style = Style::new(12.0, if allowed { SUBTEXT0 } else { OVERLAY0 }).right();
     c.text(&format!("{}%", v.volume), r.take_right(40.0), style);
     slider(c, VOLUME, r.inset(10.0, 0.0), f32::from(v.volume) / 100.0, allowed);
+}
+
+/// Spotify is paused while another program plays. One click, and it goes on.
+fn resume(track: &Track, c: &Canvas, line: Rect) {
+    c.button(RESUME, line);
+    let mut r = line.inset(8.0, 0.0);
+    c.glyph('\u{f04b}', r.take_left(16.0), 11.0, ACCENT);
+    r.take_left(8.0);
+    c.text("Spotify", r.take_right(56.0), SMALL.right());
+    r.take_right(8.0);
+    let text =
+        if track.artist.is_empty() { track.title.clone() } else { format!("{} · {}", track.title, track.artist) };
+    c.text(&text, r, Style::new(12.5, SUBTEXT1));
 }
 
 fn queue(v: &Spotify, c: &Canvas, mut r: Rect) {
