@@ -1,10 +1,40 @@
 //! Spotify Soloist: a background program from Spotify that plays the sound. This starts it, or joins one that already
 //! runs, and controls it over a web socket on this PC.
+//!
+//! Threads, all of which block until something happens:
+//! - `service`: takes commands, reports and deadlines, sends to Soloist, and is the only one that calls `on_change`
+//! - `session`: finds or starts Soloist, connects, then reads the socket
+//! - two small ones for a Soloist we started: its exit, and its stderr
+//! - one for each cover, while it loads
 
+/// Tests must not write to the log of the installed program.
+#[cfg(test)]
+macro_rules! log_to_stderr {
+    ($($arg:tt)*) => { eprintln!($($arg)*) };
+}
+#[cfg(not(test))]
+use cc_base::log;
+#[cfg(test)]
+use log_to_stderr as log;
+
+mod cover;
+mod process;
+mod protocol;
+mod queue_jump;
+mod service;
+mod session;
+mod socket;
+mod start;
 mod state;
+#[cfg(test)]
+mod tests;
 
 use cc_base::{Callback, data_dir};
 use std::path::PathBuf;
+use std::sync::mpsc::{self, Sender};
+use std::thread::{self, JoinHandle};
+
+use service::{Message, Parts};
 
 pub use state::{Can, Link, Playback, Position, Repeat, State, Status, Track, now_ms};
 
@@ -58,25 +88,53 @@ pub enum Command {
 }
 
 /// Dropping it ends the Soloist it started. One that was already running goes on.
-pub struct Soloist {}
+pub struct Soloist {
+    tx: Sender<Message>,
+    thread: Option<JoinHandle<()>>,
+}
 
 impl Soloist {
     /// Returns at once. The state comes to `on_change`, starting with [`Link::Starting`].
-    pub fn start(_settings: Settings, _on_change: Callback<State>) -> std::io::Result<Soloist> {
-        Ok(Soloist {})
+    pub fn start(settings: Settings, on_change: Callback<State>) -> std::io::Result<Soloist> {
+        Soloist::with(settings, Parts::default(), on_change)
     }
 
-    pub fn send(&self, _command: Command) {}
+    fn with(settings: Settings, parts: Parts, on_change: Callback<State>) -> std::io::Result<Soloist> {
+        let (tx, rx) = mpsc::channel();
+        let sender = tx.clone();
+        let thread = thread::Builder::new()
+            .name("soloist".into())
+            .spawn(move || cc_base::no_panic((), || service::run(settings, parts, on_change, sender, rx)))?;
+        Ok(Soloist { tx, thread: Some(thread) })
+    }
+
+    /// Not kept for later: without a connection it only sets [`State::error`].
+    pub fn send(&self, command: Command) {
+        let _ = self.tx.send(Message::Command(command));
+    }
 
     /// Windows plays through another device now. Soloist keeps the one it opened, so the one we started is started
     /// again, and goes on where it was.
-    pub fn output_changed(&self) {}
+    pub fn output_changed(&self) {
+        let _ = self.tx.send(Message::OutputChanged);
+    }
 
-    /// Tries to connect now instead of at the next retry.
-    pub fn retry(&self) {}
+    /// Tries to connect now instead of at the next retry. After [`Link::Missing`] this is the only way to look again.
+    pub fn retry(&self) {
+        let _ = self.tx.send(Message::Retry);
+    }
+}
+
+impl Drop for Soloist {
+    fn drop(&mut self) {
+        let _ = self.tx.send(Message::Stop);
+        if let Some(thread) = self.thread.take() {
+            process::join(thread, 3_000);
+        }
+    }
 }
 
 /// Gives Soloist the user's API key. Blocks for up to six seconds. The key goes to Soloist's stdin and nowhere else.
-pub fn set_up_key(_settings: &Settings, _key: &str) -> Result<(), String> {
-    Err("not written yet".into())
+pub fn set_up_key(settings: &Settings, key: &str) -> Result<(), String> {
+    start::set_up_key(settings, &|settings| start::key_arguments(settings), key)
 }
