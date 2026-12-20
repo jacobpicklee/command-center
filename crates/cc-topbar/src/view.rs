@@ -1,29 +1,25 @@
 //! What one bar shows, and how it is drawn. A bar is drawn again only when its `View` differs from the last.
 
 use crate::icons::Icon;
-use crate::layout::{self, Layout, Wanted, layout};
+use crate::layout::{self, Layout, Song, Texts, Wanted, layout};
+use crate::text;
 use cc_core::theme::*;
-use cc_core::{Canvas, Id, Rect, Style};
+use cc_core::{Canvas, Id, Image, Playing, Rect, Style};
 use cc_sys::network;
 
-pub const PREV: Id = 1;
-pub const PLAY: Id = 2;
-pub const NEXT: Id = 3;
-pub const MEDIA: Id = 4;
-pub const WINDOW: Id = 5;
-pub const CLOCK: Id = 6;
-pub const CHEVRON: Id = 7;
-pub const DISKS: Id = 8;
-pub const NETWORK: Id = 9;
-pub const VOLUME: Id = 10;
-pub const BELL: Id = 11;
+pub const MEDIA: Id = 1;
+pub const CLOCK: Id = 2;
+pub const CHEVRON: Id = 3;
+pub const DISKS: Id = 4;
+pub const NETWORK: Id = 5;
+pub const VOLUME: Id = 6;
+pub const BELL: Id = 7;
 /// Plus the index into `Tray::icons`.
 pub const TRAY: Id = 100;
 
 #[derive(Clone, Default, PartialEq)]
 pub struct View {
     pub media: Option<Media>,
-    pub window: Option<Window>,
     pub clock: String,
     pub tray: Option<Tray>,
     /// The popup is open.
@@ -33,18 +29,39 @@ pub struct View {
     pub unread: bool,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+/// What is playing.
+#[derive(Clone, PartialEq)]
 pub struct Media {
     pub title: String,
+    pub artist: String,
+    /// False while paused.
     pub playing: bool,
-    pub can_prev: bool,
-    pub can_next: bool,
+    /// Without a picture if there is no cover.
+    pub cover: Icon,
+    /// Of the monitor, to put the cover on whole pixels.
+    pub scale: f32,
 }
 
-#[derive(Clone, PartialEq)]
-pub struct Window {
-    pub title: String,
-    pub icon: Icon,
+/// More of a title or an artist than any bar shows.
+const LONGEST: usize = 100;
+const COVER_RADIUS: f32 = 5.0;
+
+impl Media {
+    /// `None` without a title. `cover` is made by [`cover`] for the same `scale`.
+    pub fn new(playing: &Playing, cover: Icon, scale: f32) -> Option<Media> {
+        let title = text::cut(&playing.title, LONGEST);
+        let artist = text::cut(&playing.artist, LONGEST);
+        (!title.is_empty()).then_some(Media { title, artist, playing: playing.playing, cover, scale })
+    }
+}
+
+/// The cover as it goes on a monitor of this scale: pixel for pixel, with rounded corners.
+pub fn cover(image: &Image, scale: f32) -> Icon {
+    Icon::rounded(image, cover_px(scale), COVER_RADIUS * scale)
+}
+
+fn cover_px(scale: f32) -> u32 {
+    (layout::COVER * scale).round() as u32
 }
 
 #[derive(Clone, PartialEq)]
@@ -117,8 +134,10 @@ impl View {
     pub fn layout(&self, width: f32, measure: impl Fn(&str, &Style) -> f32) -> Layout {
         let tray = self.tray.as_ref();
         let wanted = Wanted {
-            media: self.media.as_ref().map(|m| measure(&m.title, &TITLE)),
-            window: self.window.as_ref().map(|w| measure(&w.title, &TITLE)),
+            media: self
+                .media
+                .as_ref()
+                .map(|m| Texts { title: measure(&m.title, &TITLE), artist: measure(&m.artist, &TITLE) }),
             clock: measure(&self.clock, &TITLE),
             chevron: tray.is_some_and(|t| t.chevron),
             tray_icons: tray.map_or(0, |t| t.icons.len()),
@@ -131,16 +150,8 @@ impl View {
 pub fn paint(v: &View, c: &Canvas) {
     let l = v.layout(c.bounds().w, |text, style| c.measure(text, style));
 
-    if let (Some(media), Some(pill)) = (&v.media, l.media) {
-        paint_media(media, c, pill);
-    }
-    if let (Some(window), Some(pill)) = (&v.window, l.window) {
-        fill(c, pill);
-        c.hit(WINDOW, pill);
-        let mut r = pill.inset(layout::TEXT_PAD, 0.0);
-        let icon = r.take_left(layout::WINDOW_ICON);
-        paint_icon(c, &window.icon, Rect { w: 16.0, ..icon }, 1.0);
-        c.text(&window.title, r, TITLE);
+    if let (Some(media), Some(song)) = (&v.media, &l.media) {
+        paint_media(media, c, song);
     }
 
     fill(c, l.clock);
@@ -163,31 +174,41 @@ fn paint_icon(c: &Canvas, icon: &Icon, cell: Rect, opacity: f32) {
     }
 }
 
-fn paint_media(m: &Media, c: &Canvas, pill: Rect) {
-    fill(c, pill);
-    let mut r = pill.inset(layout::PAD, 0.0);
-    let play = if m.playing { '\u{f04c}' } else { '\u{f04b}' };
-    for (id, glyph, works) in [(PREV, '\u{f048}', m.can_prev), (PLAY, play, true), (NEXT, '\u{f051}', m.can_next)] {
-        let cell = r.take_left(layout::MEDIA_BUTTON).center(24.0, 24.0);
-        if works {
-            c.hit(id, cell);
-        }
-        if id == PLAY {
-            c.fill(cell, 12.0, SURFACE0);
-        }
-        let color = match (works, c.is_hover(id)) {
-            (false, _) => SURFACE2,
-            (true, true) => ACCENT,
-            (true, false) => SUBTEXT0,
-        };
-        c.glyph(glyph, cell, 12.0, color);
+fn paint_media(m: &Media, c: &Canvas, song: &Song) {
+    fill(c, song.pill);
+    c.hit(MEDIA, song.pill);
+    if c.is_hover(MEDIA) {
+        c.fill(song.pill.inset(layout::PAD, layout::PAD), RADIUS_SMALL, SURFACE0);
     }
-    r.take_left(layout::PAD);
-    if r.w > layout::TEXT_PAD {
-        r.take_right(layout::TEXT_PAD - layout::PAD);
-        c.hit(MEDIA, r);
-        c.text(&m.title, r, TITLE);
+    paint_cover(m, c, song.cover);
+    // Cut here and not while drawing, to know where each text ends.
+    let measure = |text: &str| c.measure(text, &TITLE);
+    let shorten = |whole: &str, place: Option<Rect>| {
+        place.map_or_else(String::new, |r| text::shorten(whole, |part| measure(part) <= r.w))
+    };
+    let (title, artist) = (shorten(&m.title, song.title), shorten(&m.artist, song.artist));
+    let song = song.close_up(measure(&title), measure(&artist));
+    // Paused is dimmed.
+    let style = if m.playing { TITLE } else { TITLE.color(OVERLAY1) };
+    if let Some(r) = song.title {
+        c.text(&title, r, style);
     }
+    if let Some(r) = song.dot {
+        c.text("·", r, style.center());
+    }
+    if let Some(r) = song.artist {
+        c.text(&artist, r, style);
+    }
+}
+
+fn paint_cover(m: &Media, c: &Canvas, cell: Rect) {
+    let Some(bitmap) = &m.cover.bitmap else {
+        return c.glyph('\u{f001}', cell, 14.0, if m.playing { SUBTEXT0 } else { OVERLAY1 });
+    };
+    // At 125% the cell starts between two pixels, which would blur the picture.
+    let snap = |v: f32| (v * m.scale).round() / m.scale;
+    let side = cover_px(m.scale) as f32 / m.scale;
+    c.bitmap(bitmap, Rect::new(snap(cell.x), snap(cell.y), side, side), if m.playing { 1.0 } else { 0.45 });
 }
 
 fn paint_tray(t: &Tray, c: &Canvas, pill: Rect, shown: usize) {
@@ -242,8 +263,7 @@ mod tests {
     fn full() -> View {
         let item = |key, hidden| TrayItem { key, icon: Icon::default(), hidden };
         View {
-            media: Some(Media { title: "A song".into(), playing: true, can_prev: false, can_next: true }),
-            window: Some(Window { title: "A window".into(), icon: Icon::default() }),
+            media: Media::new(&playing("A song", "A band"), Icon::default(), 1.0),
             clock: "Dec 20, 03:45".into(),
             tray: Some(Tray { chevron: true, expanded: true, icons: vec![item(5, true), item(9, false)] }),
             disks: false,
@@ -253,16 +273,41 @@ mod tests {
         }
     }
 
+    fn playing(title: &str, artist: &str) -> Playing {
+        Playing { title: title.into(), artist: artist.into(), playing: true, cover: None }
+    }
+
+    #[test]
+    fn nothing_to_name_means_no_pill() {
+        let media = |title, artist| Media::new(&playing(title, artist), Icon::default(), 1.0);
+        assert!(media("", "A band").is_none());
+        assert!(media(" \r\n ", "A band").is_none());
+        let one = media(" Two\nlines ", "").unwrap();
+        assert_eq!((one.title.as_str(), one.artist.as_str()), ("Two lines", ""));
+        let long = "a".repeat(5000);
+        assert_eq!(media(&long, "b").unwrap().title.chars().count(), LONGEST + 1);
+    }
+
+    #[test]
+    fn covers_are_made_for_the_scale() {
+        let image = Image { w: 64, h: 64, bgra: vec![255; 64 * 64 * 4] };
+        assert_eq!([1.0, 1.25, 1.5, 2.0].map(cover_px), [20, 25, 30, 40]);
+        assert!(cover(&image, 1.0).bitmap.is_some());
+        assert!(cover(&image, 1.0) != cover(&image, 1.5));
+        let broken = Image { w: 64, h: 64, bgra: Vec::new() };
+        assert!(cover(&broken, 1.0).bitmap.is_none(), "the glyph takes its place");
+    }
+
     #[test]
     fn clickable_areas() {
         let ids = |v: &View| -> Vec<Id> {
             let (_, hits) = shot::render(1920.0, BAR, 1.0, None, |c| paint(v, c)).unwrap();
             hits.into_iter().map(|h| h.0).collect()
         };
-        let all = [PLAY, NEXT, MEDIA, WINDOW, CLOCK, CHEVRON, TRAY, TRAY + 1, DISKS, NETWORK, VOLUME, BELL];
-        assert_eq!(ids(&full()), all, "everything but Prev, which the player does not offer");
-        // Services that did not start leave the rest alone.
-        let bare = View { media: None, window: None, tray: None, network: None, volume: None, ..full() };
+        let all = [MEDIA, CLOCK, CHEVRON, TRAY, TRAY + 1, DISKS, NETWORK, VOLUME, BELL];
+        assert_eq!(ids(&full()), all);
+        // Nothing playing, and services that did not start, leave the rest alone.
+        let bare = View { media: None, tray: None, network: None, volume: None, ..full() };
         assert_eq!(ids(&bare), [CLOCK, DISKS, BELL]);
     }
 

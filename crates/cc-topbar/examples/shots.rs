@@ -13,32 +13,58 @@ const WIDE: f32 = 2560.0;
 const FULL_HD: f32 = 1920.0;
 const PORTRAIT: f32 = 1080.0;
 
+const LONG_TITLE: &str = "The Slow Tide Comes Back Around (Remastered Anniversary Edition, Live at the Harbor)";
+const LONG_ARTIST: &str = "Paper Lanterns and the Northern Lighthouse Orchestra featuring Harbor Lights";
+
 fn main() -> Result<()> {
     unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok()?;
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/shots");
     let _ = std::fs::create_dir_all(&dir);
     let shots = Shots { dir, icons: icons() };
     let normal = shots.normal();
+    let playing = |title: &str, artist: &str| View { media: Some(media(title, artist, 1.0)), ..normal.clone() };
 
     for (name, width) in [("2560", WIDE), ("1920", FULL_HD), ("1080", PORTRAIT)] {
         shots.bar(&format!("normal-{name}"), width, None, &normal)?;
-        let long = View {
-            media: Some(media("Wonderwall - Remastered 2…", true)),
-            window: Some(shots.window("WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW…")),
-            ..normal.clone()
-        };
+        let long = playing(LONG_TITLE, LONG_ARTIST);
         shots.bar(&format!("long-{name}"), width, None, &long)?;
         shots.bar(&format!("expanded-{name}"), width, Some(TRAY + 3), &View { tray: shots.tray(17, 6), ..long })?;
     }
 
     let bar = |name: &str, hover, view: View| shots.bar(name, PORTRAIT, hover, &view);
-    bar("hover-play", Some(PLAY), normal.clone())?;
+    bar("hover-media", Some(MEDIA), normal.clone())?;
     bar("hover-tray", Some(TRAY + 2), normal.clone())?;
     bar("hover-clock", Some(CLOCK), normal.clone())?;
     bar("hover-bell", Some(BELL), normal.clone())?;
-    let paused = Media { can_prev: false, can_next: false, ..media("One session, paused", false) };
-    bar("paused", None, View { media: Some(paused), ..normal.clone() })?;
+    let paused = Media { playing: false, ..media("Paper Lanterns", "Harbor Lights", 1.0) };
+    bar("paused", None, View { media: Some(paused.clone()), ..normal.clone() })?;
+    let bare = Media { cover: Icon::default(), ..media("Paper Lanterns", "Harbor Lights", 1.0) };
+    bar("no-cover", None, View { media: Some(bare.clone()), ..normal.clone() })?;
+    bar("no-cover-paused", None, View { media: Some(Media { playing: false, ..bare }), ..normal.clone() })?;
+    bar("no-artist", None, playing("A video in a browser", ""))?;
+    bar("short", None, playing("Go", "Ox"))?;
+    bar("long-title", None, playing(LONG_TITLE, "Harbor Lights"))?;
+    bar("long-artist", None, playing("Paper Lanterns", LONG_ARTIST))?;
     bar("nothing-playing", None, View { media: None, ..normal.clone() })?;
+    // Everything that takes room, on the narrowest monitor.
+    let crowded = View {
+        clock: "Wednesday, 30 September 2026".into(),
+        tray: shots.tray(17, 14),
+        ..playing(LONG_TITLE, LONG_ARTIST)
+    };
+    bar("crowded", None, crowded)?;
+
+    // The cover is made for each scale.
+    for percent in [125, 150, 200] {
+        let scale = percent as f32 / 100.0;
+        let view = View { media: Some(media("Paper Lanterns", "Harbor Lights", scale)), ..normal.clone() };
+        let (image, _) = shot::render(FULL_HD / 2.0, BAR, scale, None, |c| {
+            c.fill(c.bounds(), 0.0, shot::DESKTOP);
+            paint(&view, c);
+        })?;
+        shot::write_png(&shots.path(&format!("scale-{percent}")), &image)?;
+    }
+
     let muted = Volume { sign: Sign::volume(0.4, true, true), percent: None };
     bar("muted", None, View { volume: Some(muted), ..normal.clone() })?;
     for percent in [5, 40, 100] {
@@ -61,7 +87,7 @@ fn main() -> Result<()> {
     bar("unread", None, View { unread: true, disks: true, ..normal.clone() })?;
     bar("long-date", None, View { clock: "Wednesday, 30 September 2026".into(), ..normal.clone() })?;
     bar("all-hidden", None, View { tray: shots.tray_collapsed(0), ..normal.clone() })?;
-    // No service started, nothing is open.
+    // No service started, nothing is playing.
     bar("empty", None, View { clock: normal.clock.clone(), ..View::default() })?;
 
     let gb = 1u64 << 30;
@@ -105,18 +131,13 @@ impl Shots {
 
     fn normal(&self) -> View {
         View {
-            media: Some(media("Teardrop", true)),
-            window: Some(self.window("lib.rs - command-center - Visual Stu…")),
+            media: Some(media("Paper Lanterns", "Harbor Lights", 1.0)),
             clock: "Dec 20, 03:45".into(),
             tray: self.tray_collapsed(5),
             network: Some(Sign::network(&network::State { link: Link::Ethernet, internet: true })),
             volume: Some(Volume { sign: Sign::volume(0.7, false, true), percent: None }),
             ..View::default()
         }
-    }
-
-    fn window(&self, title: &str) -> Window {
-        Window { title: title.into(), icon: self.icon(0) }
     }
 
     fn icon(&self, n: usize) -> Icon {
@@ -133,8 +154,25 @@ impl Shots {
     }
 }
 
-fn media(title: &str, playing: bool) -> Media {
-    Media { title: title.into(), playing, can_prev: true, can_next: true }
+fn media(title: &str, artist: &str, scale: f32) -> Media {
+    Media { title: title.into(), artist: artist.into(), playing: true, cover: cover(&sunset(), scale), scale }
+}
+
+/// An invented album cover, the size players get: a sun setting into the sea.
+fn sunset() -> Image {
+    const SKY: [u32; 4] = [0x3b2a5a, 0x6b3a6e, 0xa8506e, 0xe07a5f];
+    let color = |x: i32, y: i32| -> u32 {
+        if y < 40 {
+            let in_sun = (x - 32).pow(2) + (y - 30).pow(2) <= 16 * 16;
+            if in_sun { 0xffd28a } else { SKY[(y / 10) as usize] }
+        } else if y % 6 < 3 && (x - 32).abs() < 18 - (y - 40) / 2 {
+            0xf2a66a
+        } else {
+            0x1f3a5f
+        }
+    };
+    let bgra = (0..64).flat_map(|y| (0..64).flat_map(move |x| (0xff00_0000 | color(x, y)).to_le_bytes())).collect();
+    Image { w: 64, h: 64, bgra }
 }
 
 /// Icons every Windows has, in the sizes that tray apps send.

@@ -22,6 +22,13 @@ impl Icon {
         Icon { stamp: stamp(image), bitmap: image.fit(px).and_then(|i| Bitmap::new(&i).ok()) }
     }
 
+    /// The same with the corners cut off. `radius` is in pixels of the result.
+    pub fn rounded(image: &Image, px: u32, radius: f32) -> Icon {
+        let Some(mut small) = image.fit(px) else { return Icon::default() };
+        small.round(radius);
+        Icon::new(&small, px)
+    }
+
     pub fn is_from(&self, image: &Image) -> bool {
         self.stamp == stamp(image)
     }

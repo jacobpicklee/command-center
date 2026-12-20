@@ -168,7 +168,6 @@ dependencies = [
  "cc-core",
  "cc-sys",
  "cc-tray",
- "cc-wins",
  "windows",
 ]
 

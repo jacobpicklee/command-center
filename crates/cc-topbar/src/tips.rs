@@ -2,8 +2,12 @@
 
 use crate::view::*;
 use crate::{Bar, RESTED, TopBar, cursor, text};
-use cc_core::{Id, Tip};
+use cc_core::{Id, Style, Tip, theme};
 use cc_sys::network::Link;
+
+/// A `Tip` writes in this style, and cuts lines that are wider than this.
+const STYLE: Style = Style::new(12.0, theme::TEXT);
+const WIDEST: f32 = 360.0;
 
 impl TopBar {
     /// The pointer has been on the same item for a moment.
@@ -37,8 +41,7 @@ impl TopBar {
     /// What the bar itself does not say.
     fn tip_text(&self, bar: &Bar, id: Id) -> Option<String> {
         let text = match id {
-            MEDIA => self.playing.as_ref().map(|m| format!("{}\n{}", text::one_line(&m.title), m.artist))?,
-            WINDOW => self.full_title(bar)?,
+            MEDIA => self.whole_song(bar)?,
             NETWORK => {
                 let name = match &self.link.link {
                     Link::None => return Some("Not connected".into()),
@@ -54,13 +57,13 @@ impl TopBar {
         (!text.trim().is_empty()).then_some(text)
     }
 
-    /// The title of the window on this bar, if it was cut off.
-    fn full_title(&self, bar: &Bar) -> Option<String> {
-        let window = self.open.iter().find(|w| Some(w.hwnd) == bar.window)?;
-        let title = text::one_line(&window.title);
-        let full = View { window: Some(Window { title: title.clone(), icon: Default::default() }), ..View::default() };
-        let needed = full.layout(100_000.0, cc_core::measure).window?.w;
-        (needed > bar.surface.area(WINDOW)?.w).then_some(title)
+    /// The title and the artist, if this bar cuts them.
+    fn whole_song(&self, bar: &Bar) -> Option<String> {
+        let playing = self.playing.as_ref()?;
+        let width = bar.monitor.rect.w as f32 / bar.monitor.scale;
+        let cut = bar.drawn.as_ref()?.layout(width, cc_core::measure).media?.cut;
+        let fits = |line: &str| cc_core::measure(line, &STYLE) <= WIDEST;
+        cut.then(|| text::whole(&playing.title, &playing.artist, fits))
     }
 
     pub(crate) fn close_tip(&mut self) {

@@ -2,7 +2,8 @@
 //!
 //! `live idle <seconds>`   memory, CPU time and redraws while nothing happens
 //! `live cycles <count>`   the same after loading and unloading that often
-//! `live steps`            drives every item of the bar with posted clicks, and a fullscreen window
+//! `live steps`            drives every item of the bar with posted clicks, shows the pill of a test song,
+//!                         and opens a fullscreen window
 //! `live tray <exe>`       hovers and clicks one tray icon with the real mouse. `<exe>` is a copy of this
 //!                         program whose name sorts last, so its icon is the rightmost one
 //! `live icon`             what that copy runs
@@ -14,10 +15,13 @@
 
 mod desktop;
 
-use cc_core::{Action, App, Ctx, Event, Module, ModuleDef, Part, Poster, PxRect, Result, System, monitors};
+use cc_core::{
+    Action, App, Ctx, Event, Image, Module, ModuleDef, Part, Playing, Poster, PxRect, Result, System, monitors,
+};
 use cc_topbar::DRAWS;
 use desktop::*;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::time::Instant;
 use windows::Win32::Foundation::HWND;
@@ -46,6 +50,7 @@ static MODULES: &[ModuleDef] = &[
 enum Do {
     Load(bool),
     Unread(u32),
+    Playing(Option<Playing>),
     Mark,
     Quit,
 }
@@ -76,6 +81,7 @@ impl Module for Driver {
         match m.downcast::<Do>().map(|m| *m) {
             Ok(Do::Load(on)) => self.0.set_module("bars", on),
             Ok(Do::Unread(n)) => self.0.broadcast(System::Unread(Some(n))),
+            Ok(Do::Playing(playing)) => self.0.broadcast(System::Playing(playing)),
             Ok(Do::Mark) => _ = LOADED.fetch_add(1, Relaxed),
             Ok(Do::Quit) => self.0.quit(),
             Err(_) => {}
@@ -174,6 +180,7 @@ fn cycles(p: &Poster, count: u64) {
     for i in 1..=count {
         p.send(Do::Load(false));
         p.send(Do::Load(true));
+        p.send(Do::Playing(Some(song(true))));
         loaded(p);
         // The first draw and the icons.
         pause(120);
@@ -196,6 +203,19 @@ const DISKS: i32 = 121;
 /// The rightmost tray icon.
 const LAST_ICON: i32 = 164;
 const Y: i32 = 28;
+/// On the cover of the pill, from the left edge of the bar.
+const PILL: i32 = 28;
+
+/// A made-up song with a plain cover.
+fn song(playing: bool) -> Playing {
+    let cover = Image { w: 64, h: 64, bgra: [90, 130, 230, 255].repeat(64 * 64) };
+    Playing {
+        title: "A test song with a title that goes on long enough to be cut off at the end".into(),
+        artist: "A test band".into(),
+        playing,
+        cover: Some(Arc::new(cover)),
+    }
+}
 
 fn steps(p: &Poster, main: HWND) {
     pause(1500);
@@ -234,6 +254,7 @@ fn steps(p: &Poster, main: HWND) {
     p.send(Do::Unread(0));
 
     volume(bar, r);
+    pill(p, bar, r);
 
     // News that should change nothing: not the bars, not the reserved space, and no redraw.
     let (work, draws) = (monitors().iter().map(|m| m.work).collect::<Vec<_>>(), DRAWS.load(Relaxed));
@@ -254,6 +275,31 @@ fn steps(p: &Poster, main: HWND) {
     }
 
     fullscreen(p);
+}
+
+/// The pill while a song plays, is paused and is gone, and its two clicks.
+fn pill(p: &Poster, bar: HWND, r: PxRect) {
+    let left = |name: &str| picture(name, PxRect { w: r.w / 2, ..top(r, 60) });
+    p.send(Do::Playing(Some(song(true))));
+    pause(150);
+    left("playing");
+    let before = ASKED.load(Relaxed);
+    posted_click(bar, PILL, Y);
+    posted_middle_click(bar, PILL, Y);
+    pause(200);
+    println!("player and play or pause asked for: {} of 2", ASKED.load(Relaxed) - before);
+
+    p.send(Do::Playing(Some(song(false))));
+    pause(150);
+    left("paused");
+
+    p.send(Do::Playing(None));
+    pause(150);
+    left("nothing-playing");
+    let before = ASKED.load(Relaxed);
+    posted_click(bar, PILL, Y);
+    pause(200);
+    println!("nothing to click where the pill was: {}", ASKED.load(Relaxed) == before);
 }
 
 /// One notch down and up again.

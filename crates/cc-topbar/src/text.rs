@@ -17,6 +17,48 @@ pub fn one_line(text: &str) -> String {
     spaces.trim().to_string()
 }
 
+/// `text`, or as much of its start as `fits` with "…" behind it.
+pub fn shorten(text: &str, fits: impl Fn(&str) -> bool) -> String {
+    if fits(text) {
+        return text.to_string();
+    }
+    let ends: Vec<usize> = text.char_indices().map(|(i, _)| i).collect();
+    let cut = |end: usize| format!("{}…", text[..end].trim_end());
+    let fitting = ends.partition_point(|&end| fits(&cut(end)));
+    cut(ends.get(fitting.saturating_sub(1)).copied().unwrap_or(0))
+}
+
+/// The title and the artist in full, on the four lines a tip has. `fits` says whether a line is narrow
+/// enough; what is left over stays in the last line of each, where the tip cuts it.
+pub fn whole(title: &str, artist: &str, fits: impl Fn(&str) -> bool) -> String {
+    let artist = one_line(artist);
+    let under = if artist.is_empty() { Vec::new() } else { wrap(&artist, 2, &fits) };
+    let mut lines = wrap(&one_line(title), 4 - under.len(), &fits);
+    lines.extend(under);
+    lines.join("\n")
+}
+
+/// At most `max` lines, broken at spaces where there are any.
+fn wrap(text: &str, max: usize, fits: impl Fn(&str) -> bool) -> Vec<String> {
+    let mut rest = text;
+    let mut lines = Vec::new();
+    while lines.len() + 1 < max && !rest.is_empty() && !fits(rest) {
+        let ends: Vec<usize> = rest.char_indices().map(|(i, c)| i + c.len_utf8()).collect();
+        // The longest start that fits, and at least one character.
+        let fitting = ends.partition_point(|&end| fits(&rest[..end]));
+        let Some(&end) = ends.get(fitting.saturating_sub(1)) else { break };
+        let (head, tail) = rest.split_at(end);
+        let at = if tail.starts_with(' ') { end } else { head.rfind(' ').unwrap_or(end) };
+        let (line, more) = rest.split_at(at);
+        lines.push(line.trim_end().to_string());
+        rest = more.trim_start();
+    }
+    if !rest.is_empty() {
+        lines.push(rest.to_string());
+    }
+    lines
+}
+
 const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS: [&str; 12] = [
     "January",
@@ -75,6 +117,32 @@ mod tests {
         assert_eq!(cut("🎵🎵🎵", 2), "🎵🎵…");
         assert_eq!(cut(" two\r\nlines ", 20), "two  lines");
         assert_eq!(cut("", 5), "");
+    }
+
+    #[test]
+    fn shortening_keeps_what_fits() {
+        let fits = |line: &str| line.chars().count() <= 5;
+        assert_eq!(shorten("short", fits), "short");
+        assert_eq!(shorten("shorter", fits), "shor…");
+        assert_eq!(shorten("one two", fits), "one…", "no space before the dots");
+        assert_eq!(shorten("ünïcödé", fits), "ünïc…");
+        assert_eq!(shorten("abc", |_| false), "…");
+        assert_eq!(shorten("", |_| false), "…");
+    }
+
+    #[test]
+    fn a_tip_has_both_in_full() {
+        let fits = |line: &str| line.chars().count() <= 10;
+        assert_eq!(whole("Short", "A band", fits), "Short\nA band");
+        assert_eq!(whole("Short", " ", fits), "Short");
+        assert_eq!(whole("one two three four", "A band", fits), "one two\nthree four\nA band");
+        assert_eq!(whole("abcdefghijklm", "", fits), "abcdefghij\nklm", "a word longer than a line");
+        assert_eq!(whole("ünïcödé ✓✓✓✓", "", fits), "ünïcödé\n✓✓✓✓");
+        let long = "word ".repeat(20);
+        let tip = whole(&long, &long, fits);
+        assert_eq!(tip.lines().count(), 4, "the rest stays in the last lines");
+        assert_eq!(tip.split_whitespace().count(), 40, "nothing is lost");
+        assert_eq!(whole("abc", "", |_| false), "a\nb\nc", "it ends even if nothing fits");
     }
 
     fn at(w_hour: u16, w_minute: u16, w_second: u16, w_milliseconds: u16) -> SYSTEMTIME {

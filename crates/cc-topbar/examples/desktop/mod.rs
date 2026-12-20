@@ -92,6 +92,11 @@ pub fn posted_click(hwnd: HWND, x: i32, y: i32) {
     post(hwnd, WM_LBUTTONUP, 0, x, y);
 }
 
+pub fn posted_middle_click(hwnd: HWND, x: i32, y: i32) {
+    post(hwnd, WM_MBUTTONDOWN, 0x10, x, y);
+    post(hwnd, WM_MBUTTONUP, 0, x, y);
+}
+
 /// Is `a` above `b`?
 pub fn above(a: HWND, b: HWND) -> bool {
     let mut next = Some(a);

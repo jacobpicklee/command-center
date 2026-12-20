@@ -1,5 +1,5 @@
-//! The top bar: media and active window, clock, tray, disks, network, volume and notifications.
-//! One bar per monitor, all showing the same apart from the window.
+//! The top bar: what is playing, clock, tray, disks, network, volume and notifications.
+//! One bar per monitor, all showing the same.
 //!
 //! Every event changes the state and ends in `refresh`, which works out what each bar should show and
 //! draws only the bars where that differs from what they show now.
@@ -10,7 +10,6 @@ mod text;
 mod tips;
 mod tray;
 mod volume;
-mod windows;
 
 // Public only for `examples/shots.rs`.
 #[doc(hidden)]
@@ -26,12 +25,11 @@ use ::windows::Win32::Foundation::{E_FAIL, POINT};
 use ::windows::Win32::System::SystemInformation::GetLocalTime;
 use ::windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 use cc_core::{
-    Action, Button, Ctx, Edge, Event, Id, Image, Input, Kind, Module, Monitor, PxRect, Rect, Result, Surface,
+    Action, Button, Ctx, Edge, Event, Id, Input, Kind, Module, Monitor, Playing, PxRect, Rect, Result, Surface,
     SurfaceId, System, Tip, log, monitors,
 };
-use cc_sys::{audio, disks as drives, media, network};
+use cc_sys::{audio, disks as drives, network};
 use cc_tray::TrayIcon;
-use cc_wins::Win;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::time::Duration;
 use view::*;
@@ -48,19 +46,12 @@ const SETTLED: u32 = 4;
 const TRAY_READ: u32 = 5;
 const SLOW_DISKS: u32 = 6;
 
-const MEDIA_CHARS: usize = 25;
-const WINDOW_CHARS: usize = 36;
 const ICON_SIZE: f32 = 16.0;
-/// Pictures of recently named windows, so switching back does not flicker. About 1 KB each.
-const WINDOW_ICONS: usize = 16;
 
 enum Msg {
-    Media(Option<media::State>),
     Audio(audio::State),
     Network(network::State),
-    Windows,
     Tray,
-    WindowIcon(isize, Option<Image>),
     Disks(Vec<drives::Disk>),
     /// From a worker that has nothing to report.
     Done,
@@ -69,8 +60,8 @@ enum Msg {
 struct Bar {
     surface: Surface,
     monitor: Monitor,
-    /// The window named on this bar.
-    window: Option<isize>,
+    /// The cover of what is playing, made for this monitor.
+    cover: Icon,
     drawn: Option<View>,
 }
 
@@ -80,19 +71,13 @@ struct TopBar {
     /// False for a moment after loading, until the services have reported for the first time.
     ready: bool,
 
-    media: Option<media::Media>,
-    playing: Option<media::State>,
+    playing: Option<Playing>,
     audio: Option<audio::Audio>,
     level: volume::Level,
     network: Option<network::Network>,
     link: network::State,
     unread: bool,
     long_clock: bool,
-
-    tracker: Option<cc_wins::Tracker>,
-    open: Vec<Win>,
-    recent: windows::Recent,
-    window_icons: Vec<(isize, Icon)>,
 
     tray: Option<cc_tray::Tray>,
     tray_icons: Vec<TrayIcon>,
@@ -112,11 +97,10 @@ pub fn load(ctx: &Ctx) -> Result<Box<dyn Module>> {
         return Err(::windows::core::Error::new(E_FAIL, "no window could be made for the top bar"));
     }
     let post = ctx.poster();
-    let mut top = TopBar {
+    let top = TopBar {
         ctx: ctx.clone(),
         bars,
         ready: false,
-        media: started("media", media::Media::start(post.callback(Msg::Media))),
         playing: None,
         audio: started("volume", audio::Audio::start(post.callback(Msg::Audio))),
         level: Default::default(),
@@ -124,10 +108,6 @@ pub fn load(ctx: &Ctx) -> Result<Box<dyn Module>> {
         link: Default::default(),
         unread: false,
         long_clock: false,
-        tracker: started("active window", cc_wins::Tracker::start(post.callback(|()| Msg::Windows))),
-        open: Vec::new(),
-        recent: windows::Recent::from_desktop(),
-        window_icons: Vec::new(),
         tray: started("tray", cc_tray::Tray::start(post.callback(|()| Msg::Tray))),
         tray_icons: Vec::new(),
         tray_waiting: false,
@@ -137,7 +117,6 @@ pub fn load(ctx: &Ctx) -> Result<Box<dyn Module>> {
         hover: None,
         tip: None,
     };
-    top.read_windows();
     top.next_minute();
     ctx.once(FIRST, Duration::from_millis(80));
     Ok(Box::new(top))
@@ -153,7 +132,7 @@ fn make_bars(ctx: &Ctx) -> Vec<Bar> {
         let height = (BAR * m.scale).round() as i32;
         let mut surface = ctx.surface(Kind::Bar, PxRect { h: height, ..m.rect }, &m)?;
         surface.reserve(Edge::Top);
-        Ok(Bar { surface, monitor: m, window: None, drawn: None })
+        Ok(Bar { surface, monitor: m, cover: Icon::default(), drawn: None })
     };
     let made = monitors().into_iter().map(bar);
     made.filter_map(|b: Result<Bar>| b.inspect_err(|e| log!("no bar on one monitor: {e}")).ok()).collect()
@@ -199,6 +178,10 @@ impl Module for TopBar {
             Event::System(System::TimeChanged) => self.next_minute(),
             Event::System(System::ConfigChanged) => self.sort_tray(),
             Event::System(System::Unread(n)) => self.unread = n.is_some_and(|n| n > 0),
+            Event::System(System::Playing(playing)) => {
+                self.playing = playing;
+                self.scale_cover();
+            }
             Event::System(_) | Event::Page(..) => {}
         }
         self.refresh();
@@ -208,17 +191,14 @@ impl Module for TopBar {
 impl TopBar {
     fn message(&mut self, message: Msg) {
         match message {
-            Msg::Media(state) => self.playing = state,
             Msg::Audio(state) => self.level.report(state),
             Msg::Network(state) => self.link = state,
-            Msg::Windows => self.read_windows(),
             Msg::Tray => {
                 if !self.tray_waiting {
                     self.tray_waiting = true;
                     self.ctx.once(TRAY_READ, Duration::from_millis(50));
                 }
             }
-            Msg::WindowIcon(hwnd, image) => self.keep_window_icon(hwnd, image),
             Msg::Disks(list) => {
                 self.ctx.cancel(SLOW_DISKS);
                 if let Some(popup) = &mut self.popup {
@@ -270,10 +250,16 @@ impl TopBar {
         self.bars.clear();
         self.bars = make_bars(&self.ctx);
         // The pictures may have the wrong size now.
-        self.window_icons.clear();
+        self.scale_cover();
         self.tray_view = None;
         self.sort_tray();
-        self.read_windows();
+    }
+
+    fn scale_cover(&mut self) {
+        let image = self.playing.as_ref().and_then(|p| p.cover.as_deref());
+        for bar in &mut self.bars {
+            bar.cover = image.map_or_else(Icon::default, |i| view::cover(i, bar.monitor.scale));
+        }
     }
 
     // What the bars show.
@@ -284,24 +270,16 @@ impl TopBar {
         }
         let common = self.common_view();
         for bar in &mut self.bars {
-            let window = self.open.iter().find(|w| Some(w.hwnd) == bar.window).map(|w| Window {
-                title: text::cut(&w.title, WINDOW_CHARS),
-                icon: self.window_icons.iter().find(|i| i.0 == w.hwnd).map(|i| i.1.clone()).unwrap_or_default(),
-            });
-            bar.show(View { window, ..common.clone() });
+            let media = self.playing.as_ref().and_then(|p| Media::new(p, bar.cover.clone(), bar.monitor.scale));
+            bar.show(View { media, ..common.clone() });
         }
         self.refresh_tip();
     }
 
+    /// What every bar shows alike. What is playing comes on top, with the cover made for its monitor.
     fn common_view(&self) -> View {
         View {
-            media: self.playing.as_ref().map(|m| Media {
-                title: text::cut(&m.title, MEDIA_CHARS),
-                playing: m.playing,
-                can_prev: m.can_prev,
-                can_next: m.can_next,
-            }),
-            window: None,
+            media: None,
             clock: text::clock(&unsafe { GetLocalTime() }, self.long_clock),
             tray: self.tray_view.clone(),
             disks: self.popup.is_some(),
@@ -322,31 +300,6 @@ impl TopBar {
         tray::sort(&mut self.tray_icons, &hidden);
         let before = self.tray_view.as_ref();
         self.tray_view = tray::view(&self.tray_icons, &hidden, self.expanded, self.icon_px(), before);
-    }
-
-    fn read_windows(&mut self) {
-        let Some(tracker) = &self.tracker else { return };
-        self.open = tracker.windows();
-        self.recent.update(&self.open, tracker.active());
-        let px = self.icon_px();
-        for bar in &mut self.bars {
-            let window = self.recent.on(bar.monitor.handle, &self.open);
-            let before = std::mem::replace(&mut bar.window, window.map(|w| w.hwnd));
-            if let Some(w) = window
-                && before != Some(w.hwnd)
-            {
-                let (hwnd, aumid) = (w.hwnd, w.aumid.clone());
-                self.ctx.worker(move || Msg::WindowIcon(hwnd, windows::icon(hwnd, aumid, px)));
-            }
-        }
-    }
-
-    fn keep_window_icon(&mut self, hwnd: isize, image: Option<Image>) {
-        let old = self.window_icons.iter().position(|i| i.0 == hwnd).map(|i| self.window_icons.remove(i).1);
-        let Some(image) = image else { return };
-        let icon = old.filter(|o| o.is_from(&image)).unwrap_or_else(|| Icon::new(&image, self.icon_px()));
-        self.window_icons.insert(0, (hwnd, icon));
-        self.window_icons.truncate(WINDOW_ICONS);
     }
 
     // What the user does.
@@ -373,6 +326,7 @@ impl TopBar {
                 match (id, button) {
                     (TRAY.., _) => self.click_tray(surface, id, button, double),
                     (VOLUME, Button::Middle) => self.mute(),
+                    (MEDIA, Button::Middle) => self.ctx.act(Action::PlayPause),
                     (DISKS, Button::Left) if had_popup => {}
                     (DISKS, Button::Left) => self.open_popup(surface),
                     (_, Button::Left) => self.click(id),
@@ -384,17 +338,15 @@ impl TopBar {
     }
 
     fn click(&mut self, id: Id) {
-        match (id, &self.media) {
-            (PREV, Some(media)) => media.prev(),
-            (PLAY, Some(media)) => media.toggle(),
-            (NEXT, Some(media)) => media.next(),
-            (CLOCK, _) => self.long_clock = !self.long_clock,
-            (CHEVRON, _) => {
+        match id {
+            MEDIA => self.ctx.act(Action::Player),
+            CLOCK => self.long_clock = !self.long_clock,
+            CHEVRON => {
                 self.expanded = !self.expanded;
                 self.sort_tray();
             }
-            (NETWORK | VOLUME, _) => self.ctx.act(Action::QuickSettings),
-            (BELL, _) => self.ctx.act(Action::Notifications),
+            NETWORK | VOLUME => self.ctx.act(Action::QuickSettings),
+            BELL => self.ctx.act(Action::Notifications),
             _ => {}
         }
     }
