@@ -13,6 +13,14 @@ cc-core.workspace = true
 cc-soloist.workspace = true
 cc-sys.workspace = true
 
-# The examples start COM.
+# The examples start COM, and `live` plays against a media session of its own and counts what it uses.
 [dev-dependencies]
-windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_Com"] }
+windows = { workspace = true, features = [
+    "Foundation",
+    "Media_Playback",
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }

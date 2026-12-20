@@ -1,0 +1,214 @@
+//! Pictures of every state, with invented data: `cargo run -p cc-music --example shots`
+
+use cc_core::{Bitmap, Id, Image, Input, Page, Result, shot};
+use cc_music::draw_cover;
+use cc_music::page::{self, Focus, Form, Info};
+use cc_music::player::{self, Note, Program, Spotify, Tab, View};
+use cc_soloist::{Link, Playback, Repeat, Status, Track};
+use std::path::{Path, PathBuf};
+use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+
+const LONG: &str = "An exceedingly long name that nobody could ever fit on a single line of this player";
+
+fn main() -> Result<()> {
+    unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok()?;
+    let _ = std::fs::create_dir_all(dir());
+    spotify_shots()?;
+    other_shots()?;
+    page_shots()
+}
+
+fn dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/shots")
+}
+
+fn save(name: &str, hover: Option<Id>, view: &View) -> Result<()> {
+    let path = dir().join(format!("music-{name}.png"));
+    shot::png(&path, player::WIDTH, player::height(view), hover, shot::DESKTOP, |c| player::paint(view, c))
+}
+
+/// Stripes in a few colours, `w` by `h`.
+fn picture(w: u32, h: u32) -> Image {
+    let colours = [[0x5c, 0x2f, 0x3b], [0x74, 0x3d, 0x6a], [0x74, 0x55, 0xb5], [0x6a, 0x8a, 0xe8], [0x5e, 0x3b, 0x24]];
+    let pixel = |i: u32| {
+        let [b, g, r] = colours[((i / w) * 5 / h) as usize % 5];
+        [b, g, r, 255]
+    };
+    Image { w, h, bgra: (0..w * h).flat_map(pixel).collect() }
+}
+
+fn track(title: &str, artist: &str, seconds: u64) -> Track {
+    Track {
+        uri: format!("spotify:track:{title}"),
+        queue_id: title.into(),
+        title: title.into(),
+        artist: artist.into(),
+        album: "Slow Tide".into(),
+        cover_url: None,
+        duration_ms: seconds * 1000,
+    }
+}
+
+fn playback() -> Playback {
+    let actions = ["play", "pause", "skip_next", "skip_prev", "seek", "shuffle", "set_repeat"];
+    Playback {
+        logged_in: true,
+        is_active: true,
+        device_name: "command-center".into(),
+        status: Status::Playing,
+        track: track("Paper Lanterns", "Harbor Lights", 238),
+        queue: vec![
+            track("Low Season", "Harbor Lights", 252),
+            track("Glass Orchard", "Wren & Field", 207),
+            track("Night Ferry", "Harbor Lights", 303),
+            track(LONG, LONG, 3999),
+            track("A Map of Rain", "The Quiet Engines", 221),
+            track("Northbound", "Wren & Field", 260),
+        ],
+        volume: 64,
+        shuffle: true,
+        available_actions: actions.map(String::from).into(),
+        ..Default::default()
+    }
+}
+
+/// As if everything were allowed.
+fn view<'a>(tab: Tab, playback: &'a Playback, cover: Option<&'a Bitmap>) -> Spotify<'a> {
+    Spotify {
+        tab,
+        playback,
+        live: true,
+        plays_here: playback.is_active && playback.status == Status::Playing,
+        can_toggle: true,
+        can_jump: true,
+        target: None,
+        cover,
+        position_ms: 91_000,
+        volume: playback.volume,
+        error: None,
+        scroll: 0.0,
+    }
+}
+
+fn spotify_shots() -> Result<()> {
+    let cover = draw_cover(&picture(192, 192), 1.0);
+    let cover = cover.as_ref();
+    let normal = playback();
+    save("playing", None, &View::Spotify(view(Tab::Playing, &normal, cover)))?;
+    for (name, id) in [
+        ("hover-toggle", player::TOGGLE),
+        ("hover-next", player::NEXT),
+        ("hover-shuffle", player::SHUFFLE),
+        ("hover-seek", player::SEEK),
+        ("hover-mute", player::MUTE),
+        ("hover-tab", player::TAB + 1),
+    ] {
+        save(name, Some(id), &View::Spotify(view(Tab::Playing, &normal, cover)))?;
+    }
+
+    let paused = Playback { status: Status::Paused, shuffle: false, repeat: Repeat::All, volume: 20, ..playback() };
+    save("paused", None, &View::Spotify(view(Tab::Playing, &paused, cover)))?;
+    let elsewhere = Playback { is_active: false, repeat: Repeat::Track, volume: 0, ..playback() };
+    save("elsewhere", None, &View::Spotify(view(Tab::Playing, &elsewhere, cover)))?;
+
+    let mut ad = playback();
+    ad.available_actions.clear();
+    ad.repeat = Repeat::All;
+    let refused = |tab| Spotify { can_toggle: false, can_jump: false, ..view(tab, &ad, None) };
+    save("nothing-allowed", None, &View::Spotify(refused(Tab::Playing)))?;
+    save("queue-nothing-allowed", None, &View::Spotify(refused(Tab::Next)))?;
+    save("reconnecting", None, &View::Spotify(Spotify { live: false, ..refused(Tab::Playing) }))?;
+
+    let mut long = Playback { track: track(LONG, LONG, 36_000), ..playback() };
+    long.track.album = LONG.into();
+    let far = Spotify { position_ms: 35_999_000, ..view(Tab::Playing, &long, None) };
+    save("long", None, &View::Spotify(far))?;
+    let error = Some("The queue changed. Select the track again, or wait until Spotify has loaded all of it.");
+    save("error", None, &View::Spotify(Spotify { error, ..view(Tab::Playing, &normal, cover) }))?;
+    save("queue-error", None, &View::Spotify(Spotify { error, ..view(Tab::Next, &normal, cover) }))?;
+
+    save("queue", Some(player::QUEUE + 1), &View::Spotify(view(Tab::Next, &normal, cover)))?;
+    let jumping = Spotify { target: Some("Night Ferry"), can_jump: false, ..view(Tab::Next, &normal, cover) };
+    save("queue-jumping", Some(player::QUEUE + 1), &View::Spotify(jumping))?;
+    let empty = Playback { queue: vec![], ..playback() };
+    save("queue-empty", None, &View::Spotify(view(Tab::Next, &empty, cover)))?;
+    let many =
+        Playback { queue: (0..100).map(|i| track(&format!("Song {i}"), "Somebody", 200 + i)).collect(), ..playback() };
+    let end = player::max_scroll(100, false);
+    save("queue-middle", None, &View::Spotify(Spotify { scroll: 500.0, ..view(Tab::Next, &many, cover) }))?;
+    save("queue-end", None, &View::Spotify(Spotify { scroll: end, ..view(Tab::Next, &many, cover) }))
+}
+
+fn other_shots() -> Result<()> {
+    let wide = draw_cover(&picture(192, 108), 1.0);
+    let program = || Program {
+        title: "How lighthouses are built",
+        artist: "A channel about buildings",
+        app: "msedge",
+        cover: wide.as_ref(),
+        playing: true,
+        can_previous: false,
+        can_next: true,
+    };
+    save("program", None, &View::Program(program()))?;
+    let untitled = Program { title: "vlc", artist: "", app: "vlc", cover: None, playing: false, ..program() };
+    save("program-untitled", Some(player::TOGGLE), &View::Program(untitled))?;
+    save("program-long", None, &View::Program(Program { title: LONG, artist: LONG, app: LONG, ..program() }))?;
+
+    let why = "Soloist ended by itself. Trying again. Check the API key and the installed version if this goes on.";
+    for (name, link, logged_in) in [
+        ("note-starting", Link::Starting, false),
+        ("note-missing", Link::Missing, false),
+        ("note-failed", Link::Failed(why.into()), false),
+        ("note-failed-long", Link::Failed(why.repeat(5)), false),
+        ("note-signed-out", Link::On, false),
+        ("note-idle", Link::On, true),
+    ] {
+        save(name, None, &View::Note(Note::about(&link, logged_in, "command-center")))?;
+    }
+    Ok(())
+}
+
+fn page_shots() -> Result<()> {
+    let info = |link: Link, logged_in, player: &str| Info {
+        link,
+        logged_in,
+        player: player.into(),
+        device: "command-center".into(),
+    };
+    let on = || info(Link::On, true, "Spotify, on this PC");
+    let path = r"C:\Users\somebody\.local\bin\soloist.exe";
+    let typed = |focus, key: &str| {
+        let mut form = Form::new(path);
+        form.focus = Some(Focus::Key);
+        key.chars().for_each(|c| drop(form.input(&Input::Char(c))));
+        form.focus = focus;
+        form
+    };
+    let form = |busy, result| {
+        let mut form = Form::new(path);
+        (form.busy, form.result) = (busy, result);
+        form
+    };
+    let why = "Soloist did not take the key: it is not valid, or it belongs to an account without Premium.";
+    for (name, hover, info, form) in [
+        ("page", None, on(), Form::new(path)),
+        ("page-typing", Some(page::SAVE_KEY), on(), typed(Some(Focus::Key), "an invented key")),
+        ("page-path", Some(page::SAVE_PATH), on(), typed(Some(Focus::Path), "")),
+        ("page-busy", None, info(Link::Starting, false, "Nothing"), form(true, None)),
+        ("page-saved", None, on(), form(false, Some(Ok(())))),
+        ("page-refused", None, info(Link::On, false, "msedge"), form(false, Some(Err(why.into())))),
+        ("page-missing", Some(page::RETRY), info(Link::Missing, false, "Nothing"), Form::new("")),
+        ("page-failed", None, info(Link::Failed(why.repeat(4)), false, LONG), Form::new(&path.repeat(4))),
+    ] {
+        let view = page::View { info, form };
+        let (w, h) = Page::OVERLAY;
+        // Only the part that belongs to the page is ours, so the frame is left out.
+        let path = dir().join(format!("music-{name}.png"));
+        shot::png(&path, w, h, hover, shot::DESKTOP, |c| {
+            c.panel();
+            c.clipped(Page::AREA, |c| page::paint(&view, c));
+        })?;
+    }
+    Ok(())
+}
