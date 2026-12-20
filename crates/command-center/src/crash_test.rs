@@ -66,11 +66,18 @@ impl CrashTest {
 
     /// Opens and closes every panel in turn.
     fn open_everything(&mut self) {
-        const ACTIONS: [Action; 5] =
-            [Action::Overlay, Action::Launcher, Action::Start, Action::Notifications, Action::QuickSettings];
+        // On its music page, because the page of a game would ask the game's server every time.
+        const ACTIONS: [[Action; 2]; 6] = [
+            [Action::Page("music"), Action::Overlay],
+            [Action::Launcher; 2],
+            [Action::Start; 2],
+            [Action::Notifications; 2],
+            [Action::QuickSettings; 2],
+            [Action::Player; 2],
+        ];
         const ROUND: usize = 2 * ACTIONS.len();
-        self.measure(10 * ROUND, 50 * ROUND);
-        self.ctx.act(ACTIONS[self.step / 2 % ACTIONS.len()]);
+        self.measure(8 * ROUND, 40 * ROUND);
+        self.ctx.act(ACTIONS[self.step / 2 % ACTIONS.len()][self.step % 2]);
         self.step += 1;
     }
 
@@ -78,7 +85,7 @@ impl CrashTest {
     fn toggle_everything(&mut self) {
         let ids: Vec<&str> = self.ctx.modules().iter().map(|m| m.id).collect();
         let round = 2 * ids.len();
-        self.measure(3 * round, 15 * round);
+        self.measure(2 * round, 10 * round);
         self.ctx.set_module(ids[self.step / 2 % ids.len()], self.step % 2 == 1);
         self.step += 1;
     }

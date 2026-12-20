@@ -127,8 +127,8 @@ The small process is the guard. Always measure a release build.
 | Search open with results | 30 MB | 45 MB |
 | Guard | 2 MB | 3 MB |
 
-A build with `crash-test` can also wear the program out. It opens and closes panels 500 times in all (`open`), or
-turns modules off and on 120 times in all (`toggle`). After about a minute it quits by itself:
+A build with `crash-test` can also wear the program out. It opens and closes panels 240 times in all (`open`), or
+turns modules off and on 70 times in all (`toggle`). After about a minute it quits by itself:
 
 ```powershell
 $env:CC_CRASH = 'open'; target\release\command-center.exe; $env:CC_CRASH = $null
