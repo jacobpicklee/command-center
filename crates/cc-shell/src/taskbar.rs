@@ -34,6 +34,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{Error, Owned, PCWSTR, Result, w};
 
+/// Explorer showed the taskbar in `wParam`.
 const SHOWN: u32 = WM_APP;
 /// Auto-hide is set (`wParam` 1) or could not be (0).
 const SETTLED: u32 = WM_APP + 1;
@@ -60,7 +61,7 @@ struct Hider {
     hook: RefCell<Option<Owned<HWINEVENTHOOK>>>,
     /// A named object that exists while somebody hides the taskbar. `None` once we no longer do.
     owner: RefCell<Option<Owned<HANDLE>>>,
-    policy: Cell<Policy>,
+    policy: RefCell<Policy>,
     /// Waiting for the timer instead of hiding at once.
     waiting: Cell<bool>,
     /// Explorer is busy switching to auto-hide.
@@ -155,7 +156,7 @@ impl Hider {
             explorer: Cell::default(),
             hook: RefCell::default(),
             owner: RefCell::default(),
-            policy: Cell::default(),
+            policy: RefCell::default(),
             waiting: Cell::default(),
             settling: Cell::default(),
             started: Instant::now(),
@@ -232,15 +233,13 @@ impl Hider {
         }
     }
 
-    /// A taskbar may have become visible.
-    fn on_shown(&self) {
-        if !self.is_active() || self.settling.get() || self.waiting.get() || !bars::all().into_iter().any(bars::visible)
-        {
+    /// `bar` may have become visible.
+    fn on_shown(&self, bar: HWND) {
+        if !self.is_active() || self.settling.get() || self.waiting.get() || !bars::visible(bar) {
             return;
         }
-        let mut policy = self.policy.get();
-        let answer = policy.shown(self.started.elapsed().as_millis() as u64, self.asked.get().elapsed() < SETTLING);
-        self.policy.set(policy);
+        let (now, settling) = (self.started.elapsed().as_millis() as u64, self.asked.get().elapsed() < SETTLING);
+        let answer = self.policy.borrow_mut().shown(bar.0 as isize, now, settling);
         match answer {
             Answer::HideNow => self.hide_again(),
             Answer::HideAfter(ms) => self.hide_later(ms),
@@ -334,7 +333,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
             return;
         };
         match message {
-            SHOWN => hider.on_shown(),
+            SHOWN => hider.on_shown(HWND(wparam.0 as _)),
             SETTLED if hider.is_active() => hider.on_settled(wparam.0 == 1),
             WM_TIMER => hider.on_timer(),
             // Windows ends us soon after this, and the auto-hide setting would outlive the reboot.
@@ -352,7 +351,7 @@ unsafe extern "system" fn on_show(_: HWINEVENTHOOK, _: u32, hwnd: HWND, object: 
         let window = WINDOW.load(Ordering::Acquire);
         if window != 0 && object == OBJID_WINDOW.0 && child == CHILDID_SELF as i32 && bars::is_bar(hwnd) {
             unsafe {
-                let _ = PostMessageW(Some(HWND(window as _)), SHOWN, WPARAM(0), LPARAM(0));
+                let _ = PostMessageW(Some(HWND(window as _)), SHOWN, WPARAM(hwnd.0 as usize), LPARAM(0));
             }
         }
     });

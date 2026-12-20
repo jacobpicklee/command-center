@@ -116,8 +116,9 @@ are not on the list are never touched.
 The pieces behind this, all in `cc-shell`:
 
 - **Taskbar.** The original state goes to `taskbar.state` before anything changes. Then the taskbar is set to hide
-  itself, which frees its space on the screen, and its windows are hidden. Explorer shows them again now and then, for
-  example after it restarts; an event hook hides them again.
+  itself, which frees its space on the screen, and its windows are hidden. Explorer shows them again after it
+  restarts, and for every window that opens or closes on the main monitor. An event hook hides them again. If something
+  shows them much more often than that, the program gives the taskbar back rather than fight over it for ever.
 - **Guard.** The same exe, started with `--guard`, waiting on the program's process handle. Every 5 seconds it checks
   that the UI thread answers; four misses in a row count as a hang. It has no COM and no drawing, and takes about 2
   MB.
