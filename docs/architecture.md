@@ -1,0 +1,110 @@
+# Architecture
+
+## Overview
+
+```
+command-center                 the exe: module list, overlay, arguments
+  ├─ cc-topbar  cc-dock  cc-launcher  cc-start  cc-center       modules: UI
+  │    └─ cc-core              module system, windows, drawing, config
+  ├─ cc-shell                  taskbar, guard process, Win key
+  └─ cc-apps  cc-sys  cc-tray  cc-notify  cc-wins               services: no UI
+       └─ cc-base              small shared types, log
+```
+
+UI crates depend on `cc-core` and on the services they need, never on each other. Services and `cc-shell` depend only
+on `cc-base` and `windows`. That way each crate can be built, run and tested alone.
+
+| Crate | What it offers |
+|---|---|
+| `cc-base` | `Image`, `Callback<T>`, `log!`, `no_panic`, `keep_mta`, wide strings, data and config folders |
+| `cc-core` | `Module`, `Ctx`, `App`, `Surface`, `Canvas`, `Menu`, `Tip`, `TextField`, `Config`, `theme`, `shot` |
+| `cc-shell` | `taskbar::HiddenTaskbar`, `guard::Guard`, `keys::claim` |
+| `cc-apps` | `Catalog` of installed apps, `icon`, `launch`, `fuzzy`, `Usage` |
+| `cc-sys` | `audio`, `media`, `network`, `bluetooth`, `disks`, `session` (lock, sleep, restart and so on) |
+| `cc-tray` | `Tray`: other programs' notification-area icons, and clicks on them |
+| `cc-notify` | `Notifications`, `dnd` |
+| `cc-wins` | `Tracker` of taskbar windows, `activate`, `minimize`, `close`, `icon` |
+
+## Modules
+
+`MODULES` in [`command-center/src/main.rs`](../crates/command-center/src/main.rs) lists them. A module has one or more
+parts, each with a `load` function that returns a `Box<dyn Module>`. Dropping that box unloads it. Parts load in order
+and unload in reverse, and each can fail without taking the others down.
+
+Modules are compiled in. They do not know each other and talk only through `Ctx`:
+
+- `ctx.act(Action::Notifications)` asks whichever module provides it. If none does, the program sends Windows' own
+  shortcut instead (`stock_windows` in `main.rs`).
+- `ctx.broadcast(System::Unread(Some(3)))` tells everybody. The bell on the top bar works like this.
+
+[Creating modules](creating-modules.md) explains the API.
+
+## Threads
+
+One UI thread owns every window and every module. Its loop takes one event at a time from a queue and hands it to the
+module it belongs to. While a module runs, its requests (`act`, `broadcast`, `set_module`, `fail`, `quit`) only queue
+up; they are carried out after it returns.
+
+Services run their own threads or get called on Windows' threads. They report through a `Callback<T>`, which only
+posts a message to the module that started them. A message to a module that was unloaded meanwhile is dropped.
+
+Slow work belongs on a worker: `ctx.worker(|| Msg::Icon(..))` runs on a short-lived thread with COM ready, and the
+result arrives as a message.
+
+## Drawing
+
+Windows are layered, with Direct2D and DirectWrite drawing in software into a memory bitmap. A GPU device alone would
+take about 50 MB, the software path takes about 3 MB, and a full-width bar takes 0.15 ms to draw.
+
+Nothing is drawn unless a module calls `surface.draw(..)`, and that paints everything again. Coordinates inside a
+surface are logical pixels (`Rect`), so a paint function does not care about scaling. Places on the desktop are
+physical pixels (`PxRect`).
+
+## When something fails
+
+| Failure | What happens |
+|---|---|
+| A module fails to load, or panics | It is unloaded, the overlay says why, Windows takes over its job, the rest keeps running |
+| The program crashes | It puts the taskbar back on the way out, and the guard starts it again |
+| It is killed, or hangs for 20 seconds | The guard puts the taskbar back and starts it again |
+| It fails twice within 5 minutes | It stays off |
+| The guard is killed | The program starts a new one |
+| Both are killed | The next start puts the taskbar back first, and `--restore` does it by hand |
+| Sign-out or shutdown | Everything is undone before the session ends |
+
+The pieces behind this, all in `cc-shell`:
+
+- **Taskbar.** The original state goes to `taskbar.state` before anything changes. Then the taskbar is set to hide
+  itself, which frees its space on the screen, and its windows are hidden. Explorer shows them again now and then, for
+  example after it restarts; an event hook hides them again.
+- **Guard.** The same exe, started with `--guard`, waiting on the program's process handle. Every 5 seconds it checks
+  that the UI thread answers; four misses in a row count as a hang. It has no COM and no drawing, and takes about 2
+  MB.
+- **Crash handlers.** A panic hook and an exception filter, for getting the taskbar back a moment earlier than the
+  guard could.
+- **Keys.** A low-level keyboard hook that exists only while a module claims Win, Win+N or Win+A. All other Win
+  shortcuts reach Windows untouched. The hook runs inside every key press on the PC: no allocation, locking or file
+  access in it.
+
+The order in `main.rs` matters. Crash handlers come first, then the guard, then the modules. The guard goes last.
+
+## What Windows does that is not obvious
+
+- **Taking the keyboard.** A panel gets it when it first draws, and dropping it gives the keyboard back. While Windows
+  Search is open, Windows refuses every program that asks, so `cc-core/src/grab.rs` clicks a tiny window of ours and
+  passes the keyboard on.
+- **COM on threads that end.** Call `cc_base::keep_mta()` first. Otherwise COM unloads with the thread, and cached
+  WinRT factories point at nothing. `ctx.worker` already takes care of it.
+- **Drawing factories.** The Direct2D and DirectWrite factories are never freed, on purpose. Freeing them while the
+  process ends crashes it.
+- **Text.** It is drawn without clipping and without colour emoji. The first would cost 6 MB, the second half a MB.
+- **Two taskbar windows.** `cc-tray` creates a hidden window of class `Shell_TrayWnd` in front of Explorer's, because
+  that is where tray icons are sent. Check the owning process whenever you look for the taskbar.
+- **Our own `SHAppBarMessage` calls** reach that window first, with a plain pointer where Explorer expects shared
+  memory. `cc-tray/src/app_bar.rs` translates them. Passing the pointer on crashes Explorer.
+- **The Win key.** Windows opens Start when Win goes up with nothing pressed in between, so the hook sends the unused
+  key 0xE8 first.
+- **Admin windows.** While one is in front, Windows hides key presses from us, and the Win key does what it always
+  did.
+- **Store apps** live in windows of `ApplicationFrameHost.exe`. `cc-wins` finds the real process and app id.
+- **Asking other programs' windows** must never wait for them. Use `SendMessageTimeoutW`: the program may hang.

@@ -1,0 +1,32 @@
+[package]
+name = "cc-topbar"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+cc-apps.workspace = true # only for the icons of Store apps, which their windows do not have
+cc-base.workspace = true
+cc-core.workspace = true
+cc-sys.workspace = true
+cc-tray.workspace = true
+cc-wins.workspace = true
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_System_SystemInformation",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# The examples start COM, measure the process and click on their own windows.
+[dev-dependencies]
+windows = { workspace = true, features = [
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+] }

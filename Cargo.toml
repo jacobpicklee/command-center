@@ -1,0 +1,50 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+windows = "0.101"
+windows-core = "0.101"
+serde = { version = "1", features = ["derive"] }
+toml = "0.9"
+cc-base = { path = "crates/cc-base" }
+cc-core = { path = "crates/cc-core" }
+cc-shell = { path = "crates/cc-shell" }
+cc-apps = { path = "crates/cc-apps" }
+cc-sys = { path = "crates/cc-sys" }
+cc-tray = { path = "crates/cc-tray" }
+cc-notify = { path = "crates/cc-notify" }
+cc-wins = { path = "crates/cc-wins" }
+cc-topbar = { path = "crates/cc-topbar" }
+cc-dock = { path = "crates/cc-dock" }
+cc-launcher = { path = "crates/cc-launcher" }
+cc-start = { path = "crates/cc-start" }
+cc-center = { path = "crates/cc-center" }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "allow"
+
+[workspace.lints.cargo]
+unused_dependencies = "allow"
+
+[workspace.lints.clippy]
+missing_safety_doc = "allow"
+too_many_arguments = "allow"
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "unwind" # a module that panics is unloaded instead of taking the program down
+strip = "symbols"
+
+[profile.dev]
+debug = "line-tables-only"
+[profile.dev.package."*"]
+debug = false
+opt-level = 1

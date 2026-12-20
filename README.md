@@ -2,4 +2,84 @@
 
 # command-center
 
-Created in [T3 Code](https://t3.codes).
+A native, low-memory command center for Windows 11: top bar, dock, search, Start menu, notifications and quick
+settings in one small Rust program. Catppuccin Mocha, few settings, and plain Windows again whenever it is closed or
+something breaks.
+
+| Shortcut | Opens |
+|---|---|
+| Ctrl+\` | The overlay: modules on and off, and the settings |
+| Ctrl+Tab | Search |
+| Win | Start menu |
+| Win+N | Notifications and calendar |
+| Win+A | Volume, output device, Bluetooth, do not disturb |
+
+Both Ctrl shortcuts can be changed in the overlay.
+
+## Modules
+
+Each one loads and unloads on its own from the overlay. With a module off, Windows does that job itself again.
+
+| Module | What it does |
+|---|---|
+| **Bars** | A top bar and a dock on every monitor. The bar shows media, the active window, the clock, tray icons, disks, network, volume and notifications. The dock shows pinned and running apps |
+| **Launcher** | Finds apps and files, calculates, and runs commands |
+| **Start** | Search, pinned apps, all apps and power buttons on the Win key |
+| **Center** | Notifications with a calendar, and quick settings |
+
+Good to know:
+
+- **Search:** Enter opens, Ctrl+Enter opens as admin, Alt+1 to Alt+6 pick a row. `>` runs the rest as a command,
+  `kill` ends a program, and `lock`, `sleep` or `restart` do what they say.
+- **Dock:** right-click an app to pin it. Middle-click opens a new window. Clicking the active app minimizes it.
+- **Tray:** middle-click an icon to hide it. The chevron shows hidden ones.
+- **Volume:** scroll over it to change it, middle-click to mute.
+
+## Install
+
+Needs Windows 11, [Rust](https://rustup.rs) with the Visual Studio C++ build tools, and the font "JetBrainsMono NFP"
+from the JetBrainsMono [Nerd Font](https://www.nerdfonts.com).
+
+```powershell
+tools\install.ps1
+```
+
+If Windows does not allow scripts, use `powershell -ExecutionPolicy Bypass -File tools\install.ps1`.
+
+This builds the program, puts it in `%LOCALAPPDATA%\Programs\command-center` and starts it. Run it again to update.
+Turn on **Start with Windows** in the overlay to have it at every login.
+
+To remove it, turn **Start with Windows** off, choose **Quit** in the overlay, and delete that folder together with
+the two below.
+
+| Path | Holds |
+|---|---|
+| `%APPDATA%\command-center` | Settings: `config.toml` |
+| `%LOCALAPPDATA%\command-center` | Log, usage counts, and the state of the Windows taskbar while it is hidden |
+
+## If something goes wrong
+
+Windows goes back to normal by itself when the program quits, crashes, hangs or is killed. After a crash the program
+starts again once. If it fails twice within five minutes, it stays off.
+
+If the taskbar is ever missing anyway:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\command-center\command-center.exe" --restore
+```
+
+Failing that, restart `explorer.exe` from Task Manager and turn off "Automatically hide the taskbar" in Settings. The
+reasons for a failure are in `%LOCALAPPDATA%\command-center\log.txt`.
+
+## Development
+
+- [Development](docs/development.md): set up, build, run, install, debug
+- [Architecture](docs/architecture.md): crates, threads, drawing, what happens when something fails
+- [Creating modules](docs/creating-modules.md): a module from nothing to the overlay, step by step
+- [Testing](docs/testing.md): unit tests, pictures, live runs, crash tests, memory
+- [AGENTS.md](AGENTS.md): the short version, for coding agents
+
+## License
+
+MIT. Colours are [Catppuccin](https://github.com/catppuccin/catppuccin) Mocha. Licences of included code are in
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).

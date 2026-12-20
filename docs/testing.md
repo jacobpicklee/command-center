@@ -1,0 +1,125 @@
+# Testing
+
+| Level | Command | Desktop |
+|---|---|---|
+| Unit tests | `cargo test --workspace` | Untouched, safe at any time |
+| Pictures | `cargo run -p <crate> --example shots` | Untouched, safe at any time |
+| Live run of one crate | `cargo run -p <crate> --example <name>` | Windows open, some send keys or hide the taskbar |
+| Crash tests of the whole program | `tools\live-test.ps1` | Flickers for some minutes |
+
+## Unit tests
+
+They sit beside the code, in a `tests` module or a `*_tests.rs` file. Keep decisions in pure functions (layout,
+ranking, parsing, grouping) and test those. Some tests read what is installed on the PC, such as the app catalog, and
+must pass on any machine.
+
+Two sets need the real desktop and are ignored unless asked for:
+
+```powershell
+cargo test -p cc-wins --test live -- --ignored --nocapture
+cargo test -p cc-dock --lib -- --ignored --exact live_tests::on_the_desktop --nocapture
+```
+
+## Pictures
+
+```powershell
+cargo run -p cc-topbar --example shots     # also cc-dock, cc-launcher, cc-start, cc-center
+cargo run -p cc-core --example gallery -- target\shots\gallery.png     # every drawing element once
+cargo test -p command-center               # writes the overlay's pictures
+```
+
+They are drawn by the same paint functions as the real thing, with invented data, into `target\shots`. Look at them
+after every visible change: alignment, spacing, cut-off text, contrast, and whether each icon exists in the font. Add
+a state to `shots.rs` when you add one to the UI. Worth having are normal, hover, empty, loading, very long text and
+very many items.
+
+## Live runs
+
+Close the program first (`command-center --quit`). Two copies would fight over the Win key, the tray and the taskbar.
+
+| Example | What it checks |
+|---|---|
+| `cc-topbar live` | Memory, load and unload, every item of the bar, the tray |
+| `cc-dock live` | The dock with the taskbar hidden and the guard running |
+| `cc-launcher live` | Opening, typing, closing, starting an app |
+| `cc-start live` | The Win key and the Start panel, with real key presses |
+| `cc-center live` | Both panels, test notifications, leaks |
+| `cc-shell taskbar` | Hiding the taskbar and ending in every bad way |
+| `cc-shell keys` | Claiming Win, Win+N and Win+A |
+| `cc-tray tray`, `icon`, `app_bar` | Receiving icons, a program with test icons, reserving screen space |
+| `cc-notify notify` | The notification list, do not disturb |
+| `cc-sys sys`, `player` | Every system service, media buttons against a test player |
+| `cc-apps apps` | The app catalog, icons, matching |
+| `cc-wins wins` | The window list, read only |
+
+The comment at the top of each file explains the arguments. For example:
+
+```powershell
+cargo run -p cc-center --example live -- 30       # 30 seconds to try Win+N and Win+A by hand
+cargo run -p cc-dock --example live -- 20         # the dock for 20 seconds, with the taskbar hidden
+cargo run -p cc-apps --example apps -- note       # how apps rank for "note"
+```
+
+Rules for live runs and for writing new ones:
+
+- Hold the desktop lock: create the folder `target\live-desktop.lock`, and remove it afterwards. Some examples do it
+  themselves. Creating it fails if somebody else holds it.
+- Stay under a minute, put everything back, and do so after a failure too.
+- Act only on windows, notifications and media sessions of your own. Send no keys unless your own window has the
+  keyboard.
+- Use `App::with_config` with a temporary file and shortcuts nobody uses, never the real config.
+- Never call anything in `cc_sys::session`. It really locks, sleeps or restarts the PC.
+- Print counts, names and sizes, never what a notification or window says.
+
+## Crash tests
+
+They break the running program in nine ways and check each time that the desktop recovers. Run them after changes to
+`cc-shell`, `cc-tray`, the module system or `main.rs`.
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\command-center\command-center.exe" --quit
+cargo build --release --features crash-test -p command-center
+tools\live-test.ps1 -Exe target\release\command-center.exe
+tools\live-test.ps1 -Exe target\release\command-center.exe -Cases kill,hang     # only some
+```
+
+| Case | What happens to the program | Expected |
+|---|---|---|
+| `quit` | Ends normally | Desktop as before |
+| `panic` | A module panics | Only that module goes |
+| `guard` | The guard is killed | A new guard |
+| `kill`, `tree` | It is killed, or killed with its children | Starts again once, stays off the second time |
+| `violation`, `stack`, `abort` | It crashes | The same |
+| `hang` | The UI thread stops | The same, after 20 seconds |
+
+Run `tools\install.ps1` afterwards. It builds without `crash-test` and starts the installed copy again.
+
+By hand, also check after changes to windows or the taskbar: another display scale, plugging a monitor in and out,
+sleep and resume, a fullscreen program, and restarting Explorer.
+
+## Memory and leaks
+
+The number that counts is private memory. The overlay shows it at the top, and so does:
+
+```powershell
+Get-Process command-center | Select-Object Id, @{ n = 'MB'; e = { [math]::Round($_.PrivateMemorySize64 / 1MB, 1) } }, HandleCount
+```
+
+The small process is the guard. Always measure a release build.
+
+| State | Target | Too much |
+|---|---|---|
+| All modules off | 6 MB | 10 MB |
+| Everything on, idle | 25 MB | 40 MB |
+| Search open with results | 30 MB | 45 MB |
+| Guard | 2 MB | 3 MB |
+
+A build with `crash-test` can also wear the program out. It opens and closes panels 500 times in all (`open`), or
+turns modules off and on 120 times in all (`toggle`). After about a minute it quits by itself:
+
+```powershell
+$env:CC_CRASH = 'open'; target\release\command-center.exe; $env:CC_CRASH = $null
+Get-Content "$env:LOCALAPPDATA\command-center\soak.txt"
+```
+
+Memory may rise at first but has to level off. Handles, GDI and USER objects must not grow.

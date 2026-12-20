@@ -1,0 +1,37 @@
+//! The small toolkit every visible part of command-center is built on: drawing, windows, the module
+//! system, config, menus and text input.
+//!
+//! Three rules keep it simple:
+//! - One thread owns every window and module. Other threads talk to it through a [`Poster`].
+//! - Windows callbacks only queue events. Modules run from the main loop, so a module method is never
+//!   entered while another one is running.
+//! - Nothing redraws by itself. A module changes its state and calls [`Surface::draw`].
+
+mod app;
+mod canvas;
+mod config;
+mod field;
+mod geometry;
+mod grab;
+mod hotkey;
+mod menu;
+mod monitor;
+mod queue;
+pub mod shot;
+mod surface;
+pub mod theme;
+mod tip;
+
+pub use app::{Action, App, Ctx, Event, Module, ModuleDef, ModuleInfo, Part, Poster, State, System};
+pub use canvas::{Bitmap, Canvas, Style, Weight, measure, paragraph_height};
+pub use cc_base::{Callback, Image, log};
+pub use config::{Config, Hotkeys, Modules};
+pub use field::{TextField, copy_text};
+pub use geometry::{PxRect, Rect};
+pub use hotkey::Hotkey;
+pub use menu::{Item, Menu, Outcome, popup_rect};
+pub use monitor::{Monitor, at_cursor, monitors, primary};
+pub use queue::{Button, Id, Input, SurfaceId};
+pub use surface::{Edge, Kind, Surface};
+pub use tip::Tip;
+pub use windows::core::Result;
