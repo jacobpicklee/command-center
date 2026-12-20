@@ -13,6 +13,11 @@ cc-core.workspace = true
 cc-play.workspace = true
 cc-wins.workspace = true
 
-# The examples start COM.
+# The examples start COM and measure the process.
 [dev-dependencies]
-windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_Com"] }
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+] }

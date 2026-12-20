@@ -3,6 +3,7 @@
 mod actions;
 mod filter;
 mod icon;
+mod process;
 mod tracker;
 mod window;
 
@@ -10,6 +11,7 @@ use std::path::PathBuf;
 
 pub use actions::{activate, close, minimize};
 pub use icon::icon;
+pub use process::{Bounds, Moved, ProcessWindows, bounds, main_window, place};
 pub use tracker::Tracker;
 
 /// One window that belongs on a taskbar.
