@@ -31,7 +31,8 @@ const PAGE: &str = "music";
 /// The side of `Playing::cover` in pixels.
 const SMALL_COVER: u32 = 64;
 /// Logical pixels between the player and the edge of the space other bars leave free.
-const GAP: f32 = 6.0;
+const GAP_X: f32 = 12.0;
+const GAP_Y: f32 = 6.0;
 
 /// Timer: the seek bar moves on.
 const TICK: u32 = 1;
@@ -611,11 +612,11 @@ impl Music {
     }
 }
 
-/// In the middle, under the bar.
+/// At the left, under the pill that shows what is playing.
 fn place(monitor: &Monitor, height: f32) -> PxRect {
     let px = |v: f32| (v * monitor.scale).round() as i32;
     let (work, w, h) = (monitor.work, px(player::WIDTH), px(height));
-    PxRect::new(work.x + (work.w - w) / 2, work.y + px(GAP), w, h)
+    PxRect::new(work.x + px(GAP_X), work.y + px(GAP_Y), w, h)
 }
 
 #[cfg(test)]
@@ -623,12 +624,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_player_hangs_under_the_middle_of_the_bar() {
+    fn the_player_hangs_under_the_left_of_the_bar() {
         let rect = PxRect::new(-1080, 0, 1080, 1920);
         let work = PxRect::new(-1080, 46, 1080, 1826);
         let mut monitor = Monitor { handle: 0, rect, work, scale: 1.0, primary: false };
-        assert_eq!(place(&monitor, 306.0), PxRect::new(-726, 52, 372, 306));
+        assert_eq!(place(&monitor, 306.0), PxRect::new(-1068, 52, 372, 306));
         monitor.scale = 1.5;
-        assert_eq!(place(&monitor, 306.0), PxRect::new(-819, 55, 558, 459));
+        assert_eq!(place(&monitor, 306.0), PxRect::new(-1062, 55, 558, 459));
     }
 }

@@ -40,7 +40,8 @@ Good to know:
 
 ### Spotify
 
-Needs Soloist, which is Spotify's player without a window, and an API key for it.
+Needs Spotify Premium, Soloist, which is Spotify's player without a window, and an API key for it. Both come from
+[developer.spotify.com](https://developer.spotify.com/documentation/soloist).
 
 1. On the **Music** page of the overlay, say where `soloist.exe` is and paste the key.
 2. In Spotify on any device in the same network, pick **command-center** in the list of devices.
