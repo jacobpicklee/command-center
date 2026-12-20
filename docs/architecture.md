@@ -143,6 +143,11 @@ The order in `main.rs` matters. Crash handlers come first, then the guard, then 
   that is where tray icons are sent. Check the owning process whenever you look for the taskbar.
 - **Our own `SHAppBarMessage` calls** reach that window first, with a plain pointer where Explorer expects shared
   memory. `cc-tray/src/app_bar.rs` translates them. Passing the pointer on crashes Explorer.
+- **Fullscreen programs.** Explorer's notice for bars, `ABN_FULLSCREENAPP`, comes at some times and not at others.
+  `cc-core/src/fullscreen.rs` looks at the windows instead, whenever a shell hook message says that something changed.
+  Windows also sends those messages, with the undocumented codes 53 and 54, when a window starts or stops covering its
+  monitor without any change of focus, as with F11. Window move events would tell too, but come with every move of the
+  mouse.
 - **The Win key.** Windows opens Start when Win goes up with nothing pressed in between, so the hook sends the unused
   key 0xE8 first.
 - **Admin windows.** While one is in front, Windows hides key presses from us, and the Win key does what it always

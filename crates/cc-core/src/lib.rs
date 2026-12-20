@@ -11,6 +11,7 @@ mod app;
 mod canvas;
 mod config;
 mod field;
+mod fullscreen;
 mod geometry;
 mod grab;
 mod hotkey;

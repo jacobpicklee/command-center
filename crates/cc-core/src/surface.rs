@@ -1,13 +1,14 @@
 //! Borderless, see-through windows. A surface keeps its picture only while it is visible.
 
 use crate::canvas::{Canvas, Dib, Gfx};
+use crate::fullscreen;
 use crate::monitor::Monitor;
 use crate::queue::{self, Button, Id, Input, Owner, Queued, SurfaceId};
 use crate::{PxRect, Rect};
 use cc_base::{log, no_panic};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::Once;
+use std::sync::{Once, OnceLock};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     AC_SRC_ALPHA, AC_SRC_OVER, BLENDFUNCTION, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
@@ -18,8 +19,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VK_CONTROL, VK_MENU, VK_SHIFT,
 };
 use windows::Win32::UI::Shell::{
-    ABE_BOTTOM, ABE_TOP, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, ABN_FULLSCREENAPP, ABN_POSCHANGED, APPBARDATA,
-    SHAppBarMessage,
+    ABE_BOTTOM, ABE_TOP, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, ABN_POSCHANGED, APPBARDATA, SHAppBarMessage,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{Result, w};
@@ -27,6 +27,7 @@ use windows::core::{Result, w};
 const WM_APPBAR: u32 = WM_APP + 1;
 const WM_RESERVE_AGAIN: u32 = WM_APP + 2;
 const RESERVE_TIMER: usize = 1;
+const LOOK_TIMER: usize = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -221,13 +222,17 @@ impl Surface {
 
     /// Keeps other windows out of the space this bar covers, and moves behind fullscreen programs.
     pub fn reserve(&mut self, edge: Edge) {
-        self.state.reserved.set(Some((edge, self.rect.h)));
+        if self.state.reserved.replace(Some((edge, self.rect.h))).is_none()
+            && !unsafe { RegisterShellHookWindow(self.hwnd) }.as_bool()
+        {
+            log!("this bar stays in front of fullscreen programs: {}", windows::core::Error::from_thread());
+        }
         self.state.reserve(self.hwnd, true);
         if let Some(y) = self.state.moved_to.take() {
             self.rect.y = y;
         }
-        // Explorer only reports changes, and something may be fullscreen already.
-        self.state.fullscreen(self.hwnd, true);
+        // Something may be fullscreen already.
+        self.state.step_aside(self.hwnd);
     }
 }
 
@@ -236,6 +241,7 @@ impl Drop for Surface {
         unsafe {
             if self.state.reserved.take().is_some() {
                 SHAppBarMessage(ABM_REMOVE, &mut appbar(self.hwnd));
+                let _ = DeregisterShellHookWindow(self.hwnd);
             }
             let raw = SetWindowLongPtrW(self.hwnd, GWLP_USERDATA, 0) as *const Shared;
             let _ = DestroyWindow(self.hwnd);
@@ -302,13 +308,11 @@ impl Shared {
         }
     }
 
-    fn fullscreen(&self, hwnd: HWND, opened: bool) {
-        // Explorer reports this for every monitor, and sometimes for the desktop itself.
-        if opened && !covers_our_monitor(hwnd) {
-            return;
-        }
-        if self.lowered.replace(opened) != opened {
-            let place = if opened { HWND_BOTTOM } else { HWND_TOPMOST };
+    /// Goes behind everything while a fullscreen program covers our monitor, and back to the front after that.
+    fn step_aside(&self, hwnd: HWND) {
+        let covered = fullscreen::covers_monitor_of(hwnd);
+        if self.lowered.replace(covered) != covered {
+            let place = if covered { HWND_BOTTOM } else { HWND_TOPMOST };
             let flags = SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE;
             let _ = unsafe { SetWindowPos(hwnd, Some(place), 0, 0, 0, 0, flags) };
         }
@@ -369,22 +373,32 @@ impl Shared {
             // Alt on its own would open a window menu we do not have.
             WM_SYSCOMMAND if wp.0 & 0xfff0 == SC_KEYMENU as usize => {}
             WM_SYSCHAR => {}
-            WM_APPBAR => match wp.0 as u32 {
-                ABN_FULLSCREENAPP => self.fullscreen(hwnd, lp.0 != 0),
-                ABN_POSCHANGED => {
+            WM_APPBAR => {
+                if wp.0 as u32 == ABN_POSCHANGED {
                     // Comes in bursts, and answering at once can start a loop with another bar.
                     unsafe { SetTimer(Some(hwnd), RESERVE_TIMER, 200, None) };
                 }
-                _ => {}
-            },
+            }
             WM_TIMER if wp.0 == RESERVE_TIMER => {
                 let _ = unsafe { KillTimer(Some(hwnd), RESERVE_TIMER) };
                 self.reserve(hwnd, false);
+            }
+            WM_TIMER if wp.0 == LOOK_TIMER => {
+                let _ = unsafe { KillTimer(Some(hwnd), LOOK_TIMER) };
+                self.step_aside(hwnd);
             }
             WM_RESERVE_AGAIN => self.reserve(hwnd, true),
             _ if msg == crate::app::taskbar_created() => {
                 if self.reserved.get().is_some() {
                     let _ = unsafe { PostMessageW(Some(hwnd), WM_RESERVE_AGAIN, WPARAM(0), LPARAM(0)) };
+                }
+            }
+            // Windows came, went or changed places. Besides the documented codes, 53 and 54 come when any window
+            // starts and stops covering its monitor. A new title (6) is the one that comes often.
+            _ if msg == shell_hook() => {
+                if wp.0 as u32 & 0x7fff != HSHELL_REDRAW {
+                    // The order of the windows is final a moment later.
+                    unsafe { SetTimer(Some(hwnd), LOOK_TIMER, 50, None) };
                 }
             }
             _ => return None,
@@ -432,26 +446,10 @@ impl Shared {
     }
 }
 
-fn covers_our_monitor(hwnd: HWND) -> bool {
-    unsafe {
-        let front = GetForegroundWindow();
-        let mut name = [0u16; 64];
-        let len = GetClassNameW(front, &mut name).max(0) as usize;
-        let class = String::from_utf16_lossy(&name[..len.min(name.len())]);
-        if front.is_invalid() || matches!(class.as_str(), "Progman" | "WorkerW" | "XamlExplorerHostIslandWindow") {
-            return false;
-        }
-        let monitor = MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST);
-        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-        let mut rect = RECT::default();
-        monitor == MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)
-            && GetMonitorInfoW(monitor, &mut info).as_bool()
-            && GetWindowRect(front, &mut rect).is_ok()
-            && rect.left <= info.rcMonitor.left
-            && rect.top <= info.rcMonitor.top
-            && rect.right >= info.rcMonitor.right
-            && rect.bottom >= info.rcMonitor.bottom
-    }
+/// What a window gets after `RegisterShellHookWindow`.
+fn shell_hook() -> u32 {
+    static ID: OnceLock<u32> = OnceLock::new();
+    *ID.get_or_init(|| unsafe { RegisterWindowMessageW(w!("SHELLHOOK")) })
 }
 
 const CLASS: windows::core::PCWSTR = w!("CommandCenterSurface");
