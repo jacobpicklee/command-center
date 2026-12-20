@@ -305,6 +305,7 @@ impl GamePage {
             view::CARD => match self.main().and_then(|m| m.card.as_ref()?.button).map(|b| b.press) {
                 Some(Press::Cancel) => self.flow.cancel_update(),
                 Some(Press::Update) => self.flow.update(),
+                Some(Press::TryAgain) => self.flow.try_again(),
                 Some(Press::Check) => self.flow.check(false),
                 Some(Press::Dismiss) => self.flow.dismiss(),
                 None => {}
@@ -726,7 +727,7 @@ struct Listing {
 
 fn look(game: &dyn Game, account: &str, everything: bool, stop: &AtomicBool, progress: &Callback<Progress>) -> Look {
     if everything {
-        forget(game);
+        cc_play::forget_checked(game);
     }
     let running = cc_play::is_running(game);
     let result = cc_play::check(game, account, stop, progress);
@@ -747,16 +748,6 @@ fn update(game: &dyn Game, check: &Check, stop: &AtomicBool, progress: &Callback
 fn is_installed(game: &dyn Game) -> bool {
     let Some(files) = game.folder().and_then(|f| std::fs::read_dir(f).ok()) else { return false };
     files.flatten().any(|f| f.path().extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")))
-}
-
-/// Drops what `cc_play::check` remembers about files it has read, so it reads every one again.
-fn forget(game: &dyn Game) {
-    let memory = cc_base::data_dir().join("games").join(format!("{}.json", game.id()));
-    if let Err(e) = std::fs::remove_file(memory)
-        && e.kind() != std::io::ErrorKind::NotFound
-    {
-        log!("cannot forget the checked files: {e}");
-    }
 }
 
 #[cfg(test)]

@@ -265,9 +265,40 @@ fn a_failed_update_does_not_start_an_old_game() {
     assert_eq!(f.take_effects(), []);
     assert_eq!(f.trouble(), Some(&Trouble::Update("12 MB are missing".into())));
     assert_eq!(f.doing(A), Doing::Nothing);
-    f.update();
+}
+
+#[test]
+fn after_a_failed_update_the_list_is_not_trusted() {
+    let now = Instant::now();
+    let fails = || {
+        let mut f = checked(3, now);
+        f.update();
+        let serial = updating(&mut f);
+        f.updated(serial, Updated::Failed(Error::Failed("a file arrived damaged".into())), now);
+        f
+    };
+    let mut f = fails();
+    f.try_again();
     assert_eq!(f.trouble(), None);
+    let (serial, _) = checking(&mut f);
+    f.checked(serial, look(Ok(found(2))), now);
     updating(&mut f);
+
+    // The check alone does not begin an update the next time.
+    let mut f = fails();
+    f.try_again();
+    let (serial, _) = checking(&mut f);
+    f.checked(serial, look(failed("offline")), now);
+    f.check(false);
+    let (serial, _) = checking(&mut f);
+    f.checked(serial, look(Ok(found(2))), now);
+    assert_eq!(f.take_effects(), []);
+
+    let mut f = fails();
+    f.play([A], now);
+    let (serial, _) = checking(&mut f);
+    f.checked(serial, look(Ok(found(0))), now);
+    starts(&mut f, A, 7);
 }
 
 #[test]

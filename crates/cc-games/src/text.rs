@@ -19,6 +19,7 @@ pub struct Words {
 pub enum Press {
     Cancel,
     Update,
+    TryAgain,
     Check,
     Dismiss,
 }
@@ -177,7 +178,7 @@ fn trouble_card(trouble: &Trouble, flow: &Flow) -> Card {
             ("The files could not be checked", why.as_str(), again(Press::Check, "Check again", idle))
         }
         Trouble::Update(why) => {
-            ("The update did not finish", why.as_str(), again(Press::Update, "Try again", flow.can_update()))
+            ("The update did not finish", why.as_str(), again(Press::TryAgain, "Try again", flow.can_update()))
         }
         Trouble::SignedOut => (
             "Sign in again",

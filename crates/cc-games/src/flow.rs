@@ -138,6 +138,8 @@ pub struct Flow {
     found: Option<Found>,
     installed: Option<bool>,
     trouble: Option<Trouble>,
+    /// Update as soon as the check that goes on has found something.
+    trying_again: bool,
     /// Who plays next, in this order.
     wanted: Vec<String>,
     /// Nothing is in the way of those in `wanted` any more.
@@ -165,6 +167,7 @@ impl Flow {
             found: None,
             installed: None,
             trouble: None,
+            trying_again: false,
             wanted: Vec::new(),
             cleared: false,
             starting: None,
@@ -197,6 +200,7 @@ impl Flow {
         self.open = false;
         if matches!(self.work, Work::Checking { .. }) && self.wanted.is_empty() {
             self.work = Work::Nothing;
+            self.trying_again = false;
             self.effects.push(Effect::Stop);
         }
     }
@@ -228,6 +232,14 @@ impl Flow {
         let serial = self.number();
         self.work = Work::Updating { serial, step: None, rate: Rate::default(), stopping: false };
         self.effects.push(Effect::Update { serial, check });
+    }
+
+    /// After an update that failed. There may be yet another version by now, so it begins with a check.
+    pub fn try_again(&mut self) {
+        if self.can_update() {
+            self.trying_again = true;
+            self.check(false);
+        }
     }
 
     /// Whoever waited for the update no longer does.
@@ -330,11 +342,18 @@ impl Flow {
         self.installed = Some(look.installed);
         // A game that runs cannot be updated, so there is nothing to wait for.
         self.cleared = look.running;
+        let trying_again = std::mem::take(&mut self.trying_again);
         match look.result {
-            Ok(check) => self.found = Some(Found { at: now, check }),
+            Ok(check) => {
+                self.found = Some(Found { at: now, check });
+                if trying_again {
+                    self.update();
+                }
+            }
             Err(Error::Stopped) => self.wanted.clear(),
             Err(Error::SignedOut) => {
                 self.sign_out(&account);
+                self.trying_again = trying_again;
                 // Another account may do. Without one, `check` says so.
                 return self.check(everything);
             }
@@ -516,7 +535,9 @@ impl Flow {
             if matches!(self.work, Work::Checking { .. }) {
                 return;
             }
-            match self.found.as_ref().filter(|f| now.saturating_duration_since(f.at) < FRESH) {
+            // After an update that failed, what was found before it may be wrong.
+            let fresh = |f: &&Found| now.saturating_duration_since(f.at) < FRESH && self.trouble.is_none();
+            match self.found.as_ref().filter(fresh) {
                 None => return self.check(false),
                 // 1.7 GB is too much to load only because somebody pressed Play. The page offers it.
                 Some(_) if self.installed == Some(false) => return self.wanted.clear(),
