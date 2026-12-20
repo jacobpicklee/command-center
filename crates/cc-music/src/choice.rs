@@ -15,8 +15,8 @@ pub enum Activity {
     Playing,
 }
 
-/// A source stays until it stops and the other one plays, or until it has nothing left to show. So a pause does not
-/// make the bar jump from one to the other.
+/// Spotify is shown whenever it plays, and another program only while it plays and Spotify does not. While nothing
+/// plays the last one stays, so a pause does not make the bar jump.
 #[derive(Default)]
 pub struct Choice(Option<Source>);
 
@@ -30,12 +30,8 @@ impl Choice {
         let of = |source| if source == Source::Spotify { spotify } else { program };
         let find =
             |wanted: fn(Activity) -> bool| [Source::Spotify, Source::Program].into_iter().find(|s| wanted(of(*s)));
-        let playing = find(|a| a == Playing);
-        self.0 = match self.0 {
-            Some(source) if of(source) == Playing => Some(source),
-            Some(source) if of(source) != Nothing => playing.or(Some(source)),
-            _ => playing.or(find(|a| a != Nothing)),
-        };
+        let last = self.0.filter(|source| of(*source) != Nothing);
+        self.0 = find(|a| a == Playing).or(last).or(find(|a| a != Nothing));
     }
 }
 
@@ -78,10 +74,10 @@ mod tests {
     }
 
     #[test]
-    fn the_other_one_takes_over_once_it_plays_alone() {
+    fn another_program_shows_only_while_spotify_is_silent() {
         let shown =
             run(&[(Playing, Nothing), (Playing, Playing), (Paused, Playing), (Playing, Playing), (Playing, Paused)]);
-        assert_eq!(shown, [Some(Spotify), Some(Spotify), Some(Program), Some(Program), Some(Spotify)]);
+        assert_eq!(shown, [Some(Spotify), Some(Spotify), Some(Program), Some(Spotify), Some(Spotify)]);
     }
 
     #[test]
