@@ -53,6 +53,7 @@ function Desk { [pscustomobject]@{ Bars = [Desk]::Bars(); State = [Desk]::State(
 function Same($a, $b) { ($a | ConvertTo-Json -Compress) -eq ($b | ConvertTo-Json -Compress) }
 function Ours { Get-CimInstance Win32_Process -Filter "Name='$(Split-Path $Exe -Leaf)'" }
 function App { Ours | Where-Object { $_.CommandLine -notmatch '--guard' } | Select-Object -First 1 }
+function Other($old) { App | Where-Object ProcessId -ne $old }
 function Guard { Ours | Where-Object { $_.CommandLine -match '--guard' -and $_.CommandLine -notmatch '--guard start' } | Select-Object -First 1 }
 
 function Wait-Until([scriptblock] $test, [int] $seconds) {
@@ -98,8 +99,8 @@ try {
                 if ($case -eq 'kill') { Stop-Process -Id $app -Force }
                 if ($case -eq 'tree') { taskkill /F /T /PID $app | Out-Null }
                 # Its replacement must hide the taskbar again. Crashing once more within five minutes is final.
-                $back = Wait-Until { (App) -and (App).ProcessId -ne $app -and [Desk]::Bars().StartsWith('0/') } 45
-                if ($back) { Stop-Process -Id (App).ProcessId -Force }
+                $back = Wait-Until { (Other $app) -and [Desk]::Bars().StartsWith('0/') } 45
+                if ($back) { Stop-Process -Id (Other $app).ProcessId -Force }
                 $back -and (Wait-Until { -not (Ours) -and (Same (Desk) $stock) } 20)
             }
         }
