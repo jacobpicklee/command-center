@@ -109,6 +109,8 @@ struct Service {
 
     /// `get_state` is on its way.
     asked: bool,
+    /// `get_queue` is on its way.
+    asked_queue: bool,
     /// A command is on its way, and Soloist has not answered yet.
     trying: bool,
     jump: Option<QueueJump>,
@@ -142,6 +144,7 @@ impl Service {
             owned: false,
             start_again: false,
             asked: false,
+            asked_queue: false,
             trying: false,
             jump: None,
             resume: None,
@@ -222,6 +225,7 @@ impl Service {
         self.writer = None;
         self.jump = None;
         self.asked = false;
+        self.asked_queue = false;
         self.trying = false;
         self.complete = false;
         self.complete_at = None;
@@ -307,6 +311,7 @@ impl Service {
             return;
         }
         let was_logged_in = self.playback.logged_in;
+        let old_queue = (kind == "queue_changed" && !self.asked_queue).then(|| self.playback.queue.clone());
         let changed = protocol::apply(&mut self.playback, event);
         let logged_in = self.playback.logged_in;
         if kind != "auth_state" || !logged_in {
@@ -325,6 +330,19 @@ impl Service {
             // Single changes do not say what is allowed now.
             self.asked = true;
             self.send(&[protocol::get_state()]);
+        }
+        if kind == "queue_changed" {
+            self.asked_queue = false;
+        }
+        if let Some(old) = old_queue
+            && event["upcoming"].as_array().is_some_and(|all| all.len() == protocol::BEGINNING)
+        {
+            protocol::keep_rest(&mut self.playback.queue, old);
+            // A jump waits for news of the queue, and asks at its end.
+            if self.jump.is_none() {
+                self.asked_queue = true;
+                self.send(&[protocol::get_queue()]);
+            }
         }
         if let Some(jump) = &mut self.jump {
             match jump.observe(event, &self.playback, Instant::now()) {
@@ -348,6 +366,7 @@ impl Service {
 
     fn ask_everything(&mut self) {
         self.asked = true;
+        self.asked_queue = true;
         self.send(&[protocol::get_state(), protocol::get_queue()]);
     }
 

@@ -52,6 +52,7 @@ Close the program first (`command-center --quit`). Two copies would fight over t
 | `cc-apps apps` | The app catalog, icons, matching |
 | `cc-wins wins` | The window list, read only |
 | `cc-music live` | What is playing, the player, memory. With `test`, against a media session of its own |
+| `cc-soloist soloist` | Commands to the real Soloist, one after the other. **It really plays** |
 | `cc-games live` | The pages in a frame of their own. With accounts, against the real game |
 | `cc-net memory` | Memory during downloads, against a server of its own. Opens nothing |
 | `cc-play fetch` | Checking and updating a game against the real server. Opens nothing |

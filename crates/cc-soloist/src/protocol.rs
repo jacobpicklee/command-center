@@ -5,6 +5,8 @@ use serde_json::{Value, json};
 
 /// Entries of the queue, at most.
 pub const QUEUE: usize = 100;
+/// After a change Soloist sends only the beginning of the queue, and more when asked.
+pub const BEGINNING: usize = 10;
 
 pub fn get_state() -> Value {
     json!({"type": "command", "command": "get_state"})
@@ -93,6 +95,15 @@ fn queue_entry(entry: &Value) -> Option<Track> {
     let item = entry["item"].is_object().then(|| track(&entry["item"]))?;
     let id = entry["uid"].as_str().filter(|id| !id.is_empty()).map(|id| id.chars().take(512).collect());
     Some(Track { queue_id: id.unwrap_or_else(|| item.uri.clone()), ..item })
+}
+
+/// Adds what came after these entries before, until the whole queue is here.
+pub fn keep_rest(queue: &mut Vec<Track>, old: Vec<Track>) {
+    let same = |part: &[Track]| part.iter().zip(queue.iter()).all(|(a, b)| a.queue_id == b.queue_id);
+    if let Some(at) = old.windows(queue.len().max(1)).position(same) {
+        let known = at + queue.len();
+        queue.extend(old.into_iter().skip(known));
+    }
 }
 
 fn update_status(playback: &mut Playback, value: &Value) {

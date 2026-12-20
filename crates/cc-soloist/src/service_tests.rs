@@ -153,6 +153,26 @@ fn asks_once_what_is_allowed_after_a_change() {
 }
 
 #[test]
+fn asks_for_the_rest_of_the_queue() {
+    let (_folder, _listener, run, mut peer) = connected(40);
+    let count = |n| move |s: &State| s.playback.queue.len() == n;
+    // The first ten after a skip. The others are still known.
+    peer.say(upcoming(1, 11));
+    run.until(count(39));
+    assert_eq!(peer.expect("get_queue")["limit"], 100);
+    peer.say(upcoming(1, 45));
+    run.until(count(44));
+    // Something else entirely, and ten are all there is.
+    peer.say(upcoming(100, 110));
+    run.until(count(10));
+    peer.expect("get_queue");
+    peer.say(upcoming(100, 110));
+    peer.say(upcoming(100, 103));
+    run.until(count(3));
+    peer.expect_silence();
+}
+
+#[test]
 fn shows_a_silent_soloist_after_a_moment() {
     let (folder, listener) = here();
     let run = Run::new(folder.settings(), parts("plays"));
