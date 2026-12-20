@@ -4,22 +4,17 @@
 use std::path::{Component, Path, PathBuf, Prefix};
 
 use cc_base::{Image, from_wide};
-use windows::Win32::Foundation::{E_INVALIDARG, ERROR_SUCCESS, GENERIC_READ};
-use windows::Win32::Graphics::Imaging::{
-    CLSID_WICImagingFactory, GUID_WICPixelFormat32bppPBGRA, IWICImagingFactory, IWICPalette, WICBitmapDitherTypeNone,
-    WICBitmapInterpolationModeFant, WICBitmapPaletteTypeCustom, WICDecodeMetadataCacheOnDemand,
-};
-use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
+use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, KEY_READ, RRF_RT_REG_SZ, RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW,
 };
-use windows::core::{HSTRING, IUnknown, PCWSTR, PWSTR, Result, w};
+use windows::core::{PCWSTR, PWSTR, w};
 
 use crate::activate::install_folder;
 
+/// The longer side.
 const SIZE: u32 = 32;
 const MAX_FILE: u64 = 16 * 1024 * 1024;
-const MAX_PIXELS: u64 = 16_000_000;
 
 /// `family` is the sender's package family name, empty for an unpackaged app.
 pub fn load(src: &str, aumid: &str, family: &str) -> Option<Image> {
@@ -27,7 +22,7 @@ pub fn load(src: &str, aumid: &str, family: &str) -> Option<Image> {
     if std::fs::metadata(&path).ok()?.len() > MAX_FILE {
         return None;
     }
-    decode(&path).ok()
+    Image::from_file(&path, SIZE).ok()
 }
 
 /// Where an image `src` points: https://learn.microsoft.com/uwp/schemas/tiles/toastschema/element-image
@@ -146,46 +141,6 @@ pub fn reg_string(key: HKEY, sub: PCWSTR, value: PCWSTR) -> Option<String> {
     (status == ERROR_SUCCESS).then(|| from_wide(&buf))
 }
 
-/// Decodes at no more than 32 px on the longer side. WIC works row by row, so a big picture stays out of memory.
-fn decode(path: &Path) -> Result<Image> {
-    unsafe {
-        let wic: IWICImagingFactory =
-            CoCreateInstance(&CLSID_WICImagingFactory, None::<&IUnknown>, CLSCTX_INPROC_SERVER)?;
-        let path = HSTRING::from(path);
-        let decoder = wic.CreateDecoderFromFilename(&path, None, GENERIC_READ, WICDecodeMetadataCacheOnDemand)?;
-        let frame = decoder.GetFrame(0)?;
-        let (mut w, mut h) = (0, 0);
-        frame.GetSize(&mut w, &mut h)?;
-        if w == 0 || h == 0 || u64::from(w) * u64::from(h) > MAX_PIXELS {
-            return Err(E_INVALIDARG.into());
-        }
-        let converter = wic.CreateFormatConverter()?;
-        converter.Initialize(
-            &frame,
-            &GUID_WICPixelFormat32bppPBGRA,
-            WICBitmapDitherTypeNone,
-            None::<&IWICPalette>,
-            0.0,
-            WICBitmapPaletteTypeCustom,
-        )?;
-        let (w, h) = fit(w, h);
-        let scaler = wic.CreateBitmapScaler()?;
-        scaler.Initialize(&converter, w, h, WICBitmapInterpolationModeFant)?;
-        let mut bgra = vec![0; (w * h * 4) as usize];
-        scaler.CopyPixels(std::ptr::null(), w * 4, &mut bgra)?;
-        Ok(Image { w, h, bgra })
-    }
-}
-
-fn fit(w: u32, h: u32) -> (u32, u32) {
-    let long = w.max(h);
-    if long <= SIZE {
-        return (w, h);
-    }
-    let scale = |side: u32| ((u64::from(side) * u64::from(SIZE) / u64::from(long)) as u32).max(1);
-    (scale(w), scale(h))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -232,14 +187,6 @@ mod tests {
         assert_eq!(unescape("%zz%41").as_deref(), Some("%zzA"));
         assert_eq!(unescape("é%C3%A9").as_deref(), Some("éé"));
         assert_eq!(unescape("%FF"), None);
-    }
-
-    #[test]
-    fn fits() {
-        assert_eq!(fit(16, 16), (16, 16));
-        assert_eq!(fit(256, 256), (32, 32));
-        assert_eq!(fit(400, 200), (32, 16));
-        assert_eq!(fit(10_000, 1), (32, 1));
     }
 
     /// A 1-bit bitmap, all white: many pixels in a small file.

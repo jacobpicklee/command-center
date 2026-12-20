@@ -336,12 +336,17 @@ impl Canvas<'_> {
 
     /// Draws with everything outside `r` cut off, also for clicks. For scrolling lists.
     pub fn clipped(&self, r: Rect, draw: impl FnOnce(&Self)) {
-        let before = self.clip.get();
-        self.clip.set(r.intersect(&before));
+        /// Undone also when `draw` panics: Direct2D drops the whole picture if one is missing.
+        struct Clip<'a, 'b>(&'a Canvas<'b>, Rect);
+        impl Drop for Clip<'_, '_> {
+            fn drop(&mut self) {
+                unsafe { self.0.gfx.target.PopAxisAlignedClip() };
+                self.0.clip.set(self.1);
+            }
+        }
         unsafe { self.gfx.target.PushAxisAlignedClip(&r.d2d(), D2D1_ANTIALIAS_MODE_ALIASED) };
+        let _clip = Clip(self, self.clip.replace(r.intersect(&self.clip.get())));
         draw(self);
-        unsafe { self.gfx.target.PopAxisAlignedClip() };
-        self.clip.set(before);
     }
 
     // Shared looks, so every module matches.

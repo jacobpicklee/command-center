@@ -2,6 +2,7 @@
 
 mod image;
 mod log;
+mod picture;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Once};

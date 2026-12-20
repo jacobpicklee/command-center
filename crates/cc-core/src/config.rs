@@ -16,6 +16,8 @@ pub struct Config {
     pub start_pins: Vec<String>,
     pub hotkeys: Hotkeys,
     pub modules: Modules,
+    pub music: Music,
+    pub games: Games,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -32,6 +34,42 @@ pub struct Modules {
     pub launcher: bool,
     pub start: bool,
     pub center: bool,
+    pub music: bool,
+    pub games: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Music {
+    /// Full path of `soloist.exe`, or only its name to look for it on PATH.
+    pub soloist: String,
+}
+
+/// What the Games pages list. Tokens and passwords are never in here.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Games {
+    pub accounts: Vec<GameAccount>,
+    pub groups: Vec<GameGroup>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct GameAccount {
+    /// `cc_play::Game::id`.
+    pub game: String,
+    /// As shown. Unique within the game.
+    pub name: String,
+    /// The character to start with, counted from 0. `None` asks in the game.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot: Option<u8>,
+}
+
+/// Accounts that start together, in this order.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct GameGroup {
+    pub game: String,
+    pub name: String,
+    pub accounts: Vec<String>,
 }
 
 impl Default for Hotkeys {
@@ -41,9 +79,15 @@ impl Default for Hotkeys {
     }
 }
 
+impl Default for Music {
+    fn default() -> Music {
+        Music { soloist: "soloist.exe".into() }
+    }
+}
+
 impl Default for Modules {
     fn default() -> Modules {
-        Modules { bars: true, launcher: true, start: true, center: true }
+        Modules { bars: true, launcher: true, start: true, center: true, music: true, games: true }
     }
 }
 
@@ -54,6 +98,8 @@ impl Modules {
             "launcher" => self.launcher,
             "start" => self.start,
             "center" => self.center,
+            "music" => self.music,
+            "games" => self.games,
             _ => true,
         }
     }
@@ -63,6 +109,8 @@ impl Modules {
             "launcher" => self.launcher = on,
             "start" => self.start = on,
             "center" => self.center = on,
+            "music" => self.music = on,
+            "games" => self.games = on,
             _ => {}
         }
     }
@@ -94,7 +142,13 @@ mod tests {
 
     #[test]
     fn round_trip_and_partial_files() {
-        let config = Config { dock_pins: vec!["a".into()], ..Default::default() };
+        let account = |name: &str, slot| GameAccount { game: "clash".into(), name: name.into(), slot };
+        let group = GameGroup { game: "clash".into(), name: "both".into(), accounts: vec!["a".into(), "b".into()] };
+        let config = Config {
+            dock_pins: vec!["a".into()],
+            games: Games { accounts: vec![account("a", Some(2)), account("b", None)], groups: vec![group] },
+            ..Default::default()
+        };
         let text = toml::to_string_pretty(&config).unwrap();
         assert_eq!(toml::from_str::<Config>(&text).unwrap(), config);
         let partial: Config = toml::from_str("[hotkeys]\noverlay = \"Ctrl+F1\"").unwrap();

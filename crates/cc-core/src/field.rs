@@ -8,16 +8,29 @@ use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, Glo
 use windows::Win32::System::Ole::CF_UNICODETEXT;
 
 const LONGEST: usize = 512;
+const LONGEST_SECRET: usize = 2048;
 
 /// One line of editable text: typing, selection, word jumps, clipboard.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub struct TextField {
     text: Vec<char>,
     caret: usize,
     anchor: usize,
+    secret: bool,
+}
+
+impl std::fmt::Debug for TextField {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "TextField({:?})", self.shown())
+    }
 }
 
 impl TextField {
+    /// For passwords and keys: shows dots and copies nothing.
+    pub fn secret() -> TextField {
+        TextField { secret: true, ..Default::default() }
+    }
+
     pub fn text(&self) -> String {
         self.text.iter().collect()
     }
@@ -25,7 +38,7 @@ impl TextField {
         self.text.is_empty()
     }
     pub fn set(&mut self, text: &str) {
-        self.text = text.chars().filter(|c| !c.is_control()).take(LONGEST).collect();
+        self.text = text.chars().filter(|c| !c.is_control()).take(self.longest()).collect();
         self.caret = self.text.len();
         self.anchor = self.caret;
     }
@@ -66,6 +79,7 @@ impl TextField {
                 }
                 (0x41, true) => self.select_all(), // A
                 (0x43, true) => self.copy(),       // C
+                (0x58, true) if self.secret => {}
                 (0x58, true) => {
                     // X
                     self.copy();
@@ -87,13 +101,21 @@ impl TextField {
         true
     }
 
+    fn longest(&self) -> usize {
+        if self.secret { LONGEST_SECRET } else { LONGEST }
+    }
+
+    fn shown(&self) -> String {
+        if self.secret { "•".repeat(self.text.len()) } else { self.text() }
+    }
+
     fn range(&self) -> (usize, usize) {
         (self.caret.min(self.anchor), self.caret.max(self.anchor))
     }
 
     fn insert(&mut self, chars: &[char]) {
         let (from, to) = self.range();
-        let room = LONGEST - (self.text.len() - (to - from));
+        let room = self.longest() - (self.text.len() - (to - from));
         let chars = chars.iter().copied().filter(|c| !c.is_control()).take(room);
         let count = self.text.len();
         self.text.splice(from..to, chars);
@@ -109,12 +131,19 @@ impl TextField {
     }
 
     fn word_left(&self) -> usize {
+        // Where the words of a secret are is part of it.
+        if self.secret {
+            return 0;
+        }
         let before = &self.text[..self.caret];
         let end = before.iter().rposition(|c| !c.is_whitespace()).map_or(0, |i| i + 1);
         before[..end].iter().rposition(|c| c.is_whitespace()).map_or(0, |i| i + 1)
     }
 
     fn word_right(&self) -> usize {
+        if self.secret {
+            return self.text.len();
+        }
         let rest = &self.text[self.caret..];
         let word = rest.iter().position(|c| c.is_whitespace()).unwrap_or(rest.len());
         let space = rest[word..].iter().position(|c| !c.is_whitespace()).unwrap_or(rest.len() - word);
@@ -123,15 +152,20 @@ impl TextField {
 
     fn copy(&self) {
         let (from, to) = self.range();
-        if from < to {
+        if from < to && !self.secret {
             copy_text(&self.text[from..to].iter().collect::<String>());
         }
     }
 
-    /// Text with caret, or `hint` while empty. The caret does not blink.
-    pub fn draw(&self, c: &Canvas, r: Rect, size: f32, hint: &str) {
+    /// Text with caret, or `hint` while empty. The caret does not blink. Without `focus` there is no caret.
+    pub fn draw(&self, c: &Canvas, r: Rect, size: f32, hint: &str, focus: bool) {
         let style = Style::new(size, theme::TEXT);
-        let width = |n: usize| c.measure(&self.text[..n].iter().collect::<String>(), &style);
+        let shown = self.shown();
+        if !focus {
+            let (text, style) = if shown.is_empty() { (hint, style.color(theme::OVERLAY0)) } else { (&*shown, style) };
+            return c.text(text, r, style);
+        }
+        let width = |n: usize| c.measure(&shown.chars().take(n).collect::<String>(), &style);
         let caret = width(self.caret);
         // Keep the caret in view when the text is wider than the field.
         let shift = (caret - r.w + 2.0).max(0.0);
@@ -146,7 +180,7 @@ impl TextField {
                 let (a, b) = (width(from), width(to));
                 c.fill(Rect::new(x + a, line.y, b - a, line.h), 3.0, theme::SURFACE2);
             }
-            c.text(&self.text(), Rect::new(x, r.y, r.w + shift + size, r.h), style);
+            c.text(&shown, Rect::new(x, r.y, r.w + shift + size, r.h), style);
             c.fill(Rect::new((x + caret).round(), line.y, 1.5, line.h), 0.0, Color { ..theme::ACCENT });
         });
     }
@@ -249,6 +283,18 @@ mod tests {
         }
         f.input(&Input::Char('>'));
         assert_eq!(f.text(), ">ab");
+    }
+
+    #[test]
+    fn secrets_stay_secret() {
+        let mut f = TextField::secret();
+        "two words".chars().for_each(|c| assert!(f.input(&Input::Char(c))));
+        assert!(!format!("{f:?}").contains("two"));
+        f.input(&key(0x25, true, false));
+        assert_eq!(f.caret, 0, "a word jump does not tell where a word starts");
+        f.select_all();
+        assert!(f.input(&key(0x58, true, false)));
+        assert_eq!(f.text(), "two words", "cutting would lose it, as nothing is copied");
     }
 
     #[test]

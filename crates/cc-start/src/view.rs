@@ -155,7 +155,7 @@ fn field(v: &View, c: &Canvas, r: Rect) {
         // Clear of the caret, which the field would otherwise draw across the first letter.
         c.text("Search apps", Rect { x: inside.x + 5.0, ..inside }, Style::new(14.0, OVERLAY0));
     }
-    v.query.draw(c, inside, 14.0, "");
+    v.query.draw(c, inside, 14.0, "", true);
 }
 
 /// The background of something that can be selected.

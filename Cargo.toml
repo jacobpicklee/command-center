@@ -12,7 +12,10 @@ windows = "0.101"
 windows-core = "0.101"
 serde = { version = "1", features = ["derive"] }
 toml = "0.9"
+serde_json = "1"
+flate2 = "1" # Windows has no gunzip that programs can call
 cc-base = { path = "crates/cc-base" }
+cc-net = { path = "crates/cc-net" }
 cc-core = { path = "crates/cc-core" }
 cc-shell = { path = "crates/cc-shell" }
 cc-apps = { path = "crates/cc-apps" }
@@ -20,11 +23,15 @@ cc-sys = { path = "crates/cc-sys" }
 cc-tray = { path = "crates/cc-tray" }
 cc-notify = { path = "crates/cc-notify" }
 cc-wins = { path = "crates/cc-wins" }
+cc-soloist = { path = "crates/cc-soloist" }
+cc-play = { path = "crates/cc-play" }
 cc-topbar = { path = "crates/cc-topbar" }
 cc-dock = { path = "crates/cc-dock" }
 cc-launcher = { path = "crates/cc-launcher" }
 cc-start = { path = "crates/cc-start" }
 cc-center = { path = "crates/cc-center" }
+cc-music = { path = "crates/cc-music" }
+cc-games = { path = "crates/cc-games" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "allow"

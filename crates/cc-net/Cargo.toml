@@ -1,0 +1,12 @@
+[package]
+name = "cc-net"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+cc-base.workspace = true
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_Networking_WinHttp"] }

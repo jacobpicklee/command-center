@@ -1,6 +1,6 @@
 //! Draws one of everything to a PNG: `cargo run -p cc-core --example gallery -- out.png`
 use cc_core::theme::*;
-use cc_core::{Bitmap, Canvas, Image, Rect, Result, Style, shot};
+use cc_core::{Bitmap, Canvas, Image, Look, Rect, Result, Style, TextField, shot};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows::Win32::UI::WindowsAndMessaging::{IDI_SHIELD, LoadIconW};
 
@@ -9,6 +9,10 @@ fn main() -> Result<()> {
     let path = std::env::args().nth(1).unwrap_or("gallery.png".into());
     let icon = Image::from_hicon(unsafe { LoadIconW(None, IDI_SHIELD) }?).expect("system icon");
     let icon = Bitmap::new(&icon)?;
+    let mut name = TextField::default();
+    name.set("Some text");
+    let mut password = TextField::secret();
+    password.set("password");
     let paint = |c: &Canvas| {
         c.panel();
         let mut r = c.bounds().inset(16.0, 14.0);
@@ -36,6 +40,22 @@ fn main() -> Result<()> {
                     second line instead of running into whatever comes below it.";
         let used = c.paragraph(long, r, Style::new(12.0, SUBTEXT0), 2);
         c.fill(Rect::new(r.x, r.y + used + 4.0, r.w, 1.0), 0.0, SURFACE1);
+        r.take_top(used + 14.0);
+        c.tabs(10, r.take_top(34.0), &["First", "Second", "Third"], 1);
+        r.take_top(10.0);
+        let mut row = r.take_top(40.0);
+        c.entry(20, row.take_left(189.0), &name, "", false);
+        c.entry(21, row.take_right(189.0), &password, "", true);
+        r.take_top(10.0);
+        let mut row = r.take_top(34.0);
+        c.push(30, row.take_left(90.0), '\u{f04b}', "Play", Look::Primary);
+        row.take_left(8.0);
+        c.push(31, row.take_left(90.0), '\u{f053}', "Back", Look::Plain);
+        row.take_left(8.0);
+        c.push(32, row.take_left(100.0), '\u{f017}', "Waiting", Look::Off);
+        c.link(33, row, "a link");
+        r.take_top(10.0);
+        c.progress(r.take_top(6.0), 0.4);
     };
-    shot::png(path.as_ref(), 420.0, 240.0, Some(1), shot::DESKTOP, paint)
+    shot::png(path.as_ref(), 420.0, 396.0, Some(1), shot::DESKTOP, paint)
 }

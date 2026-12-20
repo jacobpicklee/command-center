@@ -58,7 +58,7 @@ pub fn paint(v: &View, c: &Canvas) {
     c.glyph('\u{f002}', search.take_left(ICON), 16.0, if v.field.is_empty() { OVERLAY0 } else { ACCENT });
     search.take_left(12.0);
     search.take_right(16.0);
-    v.field.draw(c, search, 18.0, "Search");
+    v.field.draw(c, search, 18.0, "Search", true);
 
     if v.rows.is_empty() && v.status.is_none() {
         return;

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
-use cc_base::{Callback, log, no_panic};
+use cc_base::{Callback, Image, log, no_panic};
 use windows::Foundation::TypedEventHandler;
 use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSession as Session, GlobalSystemMediaTransportControlsSessionManager as Manager,
@@ -25,6 +25,8 @@ pub struct State {
     pub playing: bool,
     pub can_prev: bool,
     pub can_next: bool,
+    /// The player's picture for this title, 192 px at most. Often comes a moment after the title.
+    pub cover: Option<Arc<Image>>,
 }
 
 #[derive(Clone, Copy)]
@@ -245,6 +247,7 @@ impl Watch {
             playing: info.is_some_and(|i| i.PlaybackStatus().ok() == Some(PlaybackStatus::Playing)),
             can_prev: controls.as_ref().is_some_and(|c| c.IsPreviousEnabled().unwrap_or(false)),
             can_next: controls.as_ref().is_some_and(|c| c.IsNextEnabled().unwrap_or(false)),
+            cover: None,
         })
     }
 

@@ -1,8 +1,8 @@
 //! The module system and main loop.
 
 use crate::queue::{self, Owner, Queued};
-use crate::{Config, Input, Kind, Monitor, PxRect, Surface, SurfaceId};
-use cc_base::{Callback, log, no_panic};
+use crate::{Canvas, Config, Input, Kind, Monitor, Page, PageInput, PxRect, Surface, SurfaceId};
+use cc_base::{Callback, Image, log, no_panic};
 use std::any::Any;
 use std::cell::{Cell, Ref, RefCell};
 use std::collections::HashMap;
@@ -27,6 +27,12 @@ pub enum Action {
     Start,
     Notifications,
     QuickSettings,
+    /// Opens or closes the player.
+    Player,
+    /// Pauses what is playing, or goes on with it.
+    PlayPause,
+    /// Opens the overlay at the page with this id.
+    Page(&'static str),
 }
 
 /// News for every module.
@@ -44,6 +50,21 @@ pub enum System {
     ModulesChanged,
     /// How many notifications are waiting, or `None` when nobody is counting.
     Unread(Option<u32>),
+    /// What is playing, or `None` when nothing is.
+    Playing(Option<Playing>),
+    /// A page was shown, changed or hidden.
+    PagesChanged,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Playing {
+    /// Never empty.
+    pub title: String,
+    pub artist: String,
+    /// False while paused.
+    pub playing: bool,
+    /// Square, 64 px.
+    pub cover: Option<Arc<Image>>,
 }
 
 pub enum Event {
@@ -52,6 +73,8 @@ pub enum Event {
     Message(Box<dyn Any + Send>),
     Timer(u32),
     System(System),
+    /// Something happened to this module's page with this id.
+    Page(&'static str, PageInput),
 }
 
 /// One part of the program. Dropping it unloads it, so `Drop` must undo everything it did to Windows.
@@ -116,6 +139,7 @@ struct Runtime {
     hotkey_errors: RefCell<Vec<String>>,
     hotkeys_paused: Cell<bool>,
     wanted: RefCell<Vec<Wanted>>,
+    pages: RefCell<Vec<(Owner, Page)>>,
 }
 
 /// Requests a module made while it was running, handled once it returns.
@@ -124,6 +148,7 @@ enum Wanted {
     Broadcast(System),
     Module(String, bool),
     Fail(Owner, String),
+    Page(&'static str, PageInput),
     Quit,
 }
 
@@ -236,6 +261,38 @@ impl Ctx {
         self.runtime.want(Wanted::Quit);
     }
 
+    /// Adds a page to the overlay, or replaces the one with the same id. It goes when the module is unloaded.
+    pub fn show_page(&self, page: Page) {
+        {
+            let mut pages = self.runtime.pages.borrow_mut();
+            match pages.iter_mut().find(|(_, p)| p.id == page.id) {
+                Some(old) => *old = (self.owner, page),
+                None => pages.push((self.owner, page)),
+            }
+        }
+        self.broadcast(System::PagesChanged);
+    }
+    pub fn hide_page(&self, id: &str) {
+        self.runtime.pages.borrow_mut().retain(|(_, p)| p.id != id);
+        self.broadcast(System::PagesChanged);
+    }
+    /// For the overlay: every page, in the order they were first shown.
+    pub fn pages(&self) -> Vec<Page> {
+        self.runtime.pages.borrow().iter().map(|(_, p)| p.clone()).collect()
+    }
+    /// For the overlay: tells the module behind a page what happened on it.
+    pub fn page_input(&self, id: &'static str, input: PageInput) {
+        self.runtime.want(Wanted::Page(id, input));
+    }
+    /// For the overlay: draws a page. If that panics, the module behind the page is dropped and not the overlay.
+    pub fn paint_page(&self, page: &Page, c: &Canvas) {
+        let drawn = catch_unwind(AssertUnwindSafe(|| c.clipped(Page::AREA, |c| (page.paint)(c))));
+        if let Err(panic) = drawn {
+            let owner = self.runtime.page_owner(page.id).unwrap_or_default();
+            self.runtime.want(Wanted::Fail(owner, panic_text(&*panic)));
+        }
+    }
+
     /// Do not keep the borrow while calling `update_config`.
     pub fn config(&self) -> Ref<'_, Config> {
         self.runtime.config.borrow()
@@ -328,6 +385,7 @@ impl App {
             hotkey_errors: RefCell::default(),
             hotkeys_paused: Cell::new(false),
             wanted: RefCell::default(),
+            pages: RefCell::default(),
         });
         RUNTIME.set(Rc::downgrade(&runtime));
         Ok(App { runtime })
@@ -417,6 +475,11 @@ impl Runtime {
                             self.failed(slot, &why);
                         }
                     }
+                    Wanted::Page(id, input) => {
+                        if let Some(owner) = self.page_owner(id) {
+                            self.send(owner, Event::Page(id, input));
+                        }
+                    }
                     Wanted::Quit => return false,
                 }
             }
@@ -474,7 +537,7 @@ impl Runtime {
             };
             if let State::Failed(why) = &state {
                 log!("load failed, {why}");
-                self.stop_timers(|t| t.owner == owner);
+                self.forget(owner);
             }
             let mut slots = self.slots.borrow_mut();
             slots[i].state = state;
@@ -494,8 +557,18 @@ impl Runtime {
             slots[slot].state = state;
             (slots[slot].module.take(), std::mem::take(&mut slots[slot].owner))
         };
-        self.stop_timers(|t| t.owner == owner);
+        self.forget(owner);
         no_panic((), || drop(module));
+    }
+
+    /// Stops and removes what the runtime keeps for a module part.
+    fn forget(&self, owner: Owner) {
+        self.stop_timers(|t| t.owner == owner);
+        self.pages.borrow_mut().retain(|(o, _)| *o != owner);
+    }
+
+    fn page_owner(&self, id: &str) -> Option<Owner> {
+        self.pages.borrow().iter().find(|(_, p)| p.id == id).map(|(owner, _)| *owner)
     }
 
     /// Runs `f` on a module. The module is taken out of its slot meanwhile, so nothing stays borrowed.
@@ -773,5 +846,112 @@ mod tests {
         assert!(!Config::load(&path).modules.launcher, "turning a module off is remembered");
         assert_eq!(ctx.modules()[2].state, State::Off);
         let _ = std::fs::remove_file(path);
+    }
+
+    /// What the pages' modules heard, kept apart from the other test's list.
+    static HEARD: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+    struct Shows(&'static str);
+    impl Module for Shows {
+        fn event(&mut self, event: Event) {
+            if let Event::Page(id, input) = event {
+                HEARD.lock().unwrap().push(format!("{} {id} {input:?}", self.0));
+            }
+        }
+    }
+    fn page(id: &'static str, paint: impl Fn(&Canvas) + 'static) -> Page {
+        let icon = crate::PageIcon::Glyph('x');
+        let section = crate::Section::Games;
+        Page { id, section, title: id.into(), icon, mark: None, keeps_esc: false, paint: Rc::new(paint) }
+    }
+
+    /// Stands in for the overlay.
+    struct Frame(Ctx);
+    impl Module for Frame {
+        fn event(&mut self, event: Event) {
+            let ids = |ctx: &Ctx| ctx.pages().iter().map(|p| p.id).collect::<Vec<_>>();
+            match event {
+                Event::Timer(1) => {
+                    assert_eq!(ids(&self.0), ["fine", "broken"]);
+                    self.0.page_input("fine", PageInput::Opened);
+                    self.0.page_input("nobody's", PageInput::Opened);
+                    for page in self.0.pages() {
+                        let drawn = crate::shot::render(10.0, 10.0, 1.0, None, |c| self.0.paint_page(&page, c));
+                        assert!(drawn.is_ok(), "{}: {drawn:?}", page.id);
+                    }
+                    self.0.once(2, Duration::from_millis(1));
+                }
+                Event::Timer(2) => {
+                    assert_eq!(ids(&self.0), ["fine"], "the page that panicked is gone with its module");
+                    assert!(matches!(&self.0.modules()[1].state, State::Failed(why) if why.contains("cannot paint")));
+                    self.0.set_module("launcher", false);
+                    self.0.once(3, Duration::from_millis(1));
+                }
+                Event::Timer(3) => {
+                    assert!(ids(&self.0).is_empty(), "a page goes when its module is turned off");
+                    HEARD.lock().unwrap().push("end".into());
+                    self.0.quit();
+                }
+                _ => {}
+            }
+        }
+    }
+    static PAGES: &[ModuleDef] = &[
+        ModuleDef {
+            id: "launcher",
+            name: "",
+            about: "",
+            listed: true,
+            parts: &[Part {
+                name: "fine",
+                load: |ctx| {
+                    ctx.show_page(page("fine", |_| panic!("replaced, so never drawn")));
+                    ctx.show_page(page("fine", |_| {}));
+                    Ok(Box::new(Shows("fine module")))
+                },
+            }],
+        },
+        ModuleDef {
+            id: "start",
+            name: "",
+            about: "",
+            listed: true,
+            parts: &[Part {
+                name: "broken",
+                load: |ctx| {
+                    ctx.show_page(page("broken", |c| c.clipped(c.bounds(), |_| panic!("cannot paint"))));
+                    Ok(Box::new(Shows("broken module")))
+                },
+            }],
+        },
+        ModuleDef {
+            id: "overlay",
+            name: "",
+            about: "",
+            listed: false,
+            parts: &[Part {
+                name: "frame",
+                load: |ctx| {
+                    ctx.once(1, Duration::from_millis(1));
+                    Ok(Box::new(Frame(ctx.clone())))
+                },
+            }],
+        },
+    ];
+
+    #[test]
+    fn pages_belong_to_their_module() {
+        let path = std::env::temp_dir().join(format!("cc-core-pages-{}.toml", std::process::id()));
+        let config = Config {
+            hotkeys: crate::Hotkeys {
+                overlay: "Ctrl+Alt+Shift+F21".parse().unwrap(),
+                launcher: "Ctrl+Alt+Shift+F22".parse().unwrap(),
+            },
+            ..Default::default()
+        };
+        config.save(&path);
+        App::with_config(PAGES, |_| {}, path.clone()).unwrap().run();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(*HEARD.lock().unwrap(), ["fine module fine Opened", "end"]);
     }
 }

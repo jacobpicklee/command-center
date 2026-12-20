@@ -199,7 +199,7 @@ impl Module for TopBar {
             Event::System(System::TimeChanged) => self.next_minute(),
             Event::System(System::ConfigChanged) => self.sort_tray(),
             Event::System(System::Unread(n)) => self.unread = n.is_some_and(|n| n > 0),
-            Event::System(_) => {}
+            Event::System(_) | Event::Page(..) => {}
         }
         self.refresh();
     }

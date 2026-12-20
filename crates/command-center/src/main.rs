@@ -51,6 +51,20 @@ static MODULES: &[ModuleDef] = &[
         listed: true,
         parts: &[Part { name: "center", load: cc_center::load }],
     },
+    ModuleDef {
+        id: "music",
+        name: "Music",
+        about: "Spotify on the top bar",
+        listed: true,
+        parts: &[Part { name: "music", load: cc_music::load }],
+    },
+    ModuleDef {
+        id: "games",
+        name: "Games",
+        about: "play and update games",
+        listed: true,
+        parts: &[Part { name: "games", load: cc_games::load }],
+    },
     #[cfg(feature = "crash-test")]
     ModuleDef {
         id: "crash-test",
@@ -105,7 +119,7 @@ fn stock_windows(action: Action) {
         Action::Start => keys::send_native(keys::Combo::WinTap),
         Action::Notifications => keys::send_native(keys::Combo::WinN),
         Action::QuickSettings => keys::send_native(keys::Combo::WinA),
-        Action::Overlay | Action::Launcher => {}
+        Action::Overlay | Action::Launcher | Action::Player | Action::PlayPause | Action::Page(_) => {}
     }
 }
 
