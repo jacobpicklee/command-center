@@ -262,6 +262,7 @@ impl Ctx {
     }
 
     /// Adds a page to the overlay, or replaces the one with the same id. It goes when the module is unloaded.
+    /// It may be painted before it hears `Opened`.
     pub fn show_page(&self, page: Page) {
         {
             let mut pages = self.runtime.pages.borrow_mut();
@@ -272,6 +273,7 @@ impl Ctx {
         }
         self.broadcast(System::PagesChanged);
     }
+    /// Takes a page out of the overlay. If it was open, it does not hear `Closed` any more.
     pub fn hide_page(&self, id: &str) {
         self.runtime.pages.borrow_mut().retain(|(_, p)| p.id != id);
         self.broadcast(System::PagesChanged);
