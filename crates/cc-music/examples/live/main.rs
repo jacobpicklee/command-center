@@ -2,7 +2,7 @@
 //!
 //! `live [seconds] [path]`  for trying it by hand, with the real Soloist; the path of `soloist.exe` if not on PATH.
 //!                          Opens the player once
-//! `live test`              against a silent media session of our own, without Soloist
+//! `live test`              against a silent media session of our own, without Soloist. Nothing else may be playing
 //! `live memory`            opens the player 100 times, then loads and unloads the module 20 times, without Soloist
 //!
 //! Prints counts, sizes and times, never what is playing.

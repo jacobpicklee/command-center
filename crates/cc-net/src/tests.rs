@@ -95,7 +95,9 @@ fn every_status_comes_back() {
         // None of these may be acted on.
         let headers = "Location: /200\r\nWWW-Authenticate: Negotiate\r\nWWW-Authenticate: Basic realm=\"x\"\r\n\
                        Set-Cookie: a=b\r\nRetry-After: 1\r\n";
-        if status == 204 || status == 304 { head(out, status, headers) } else { answer(out, status, headers, b"why") }
+        // A body here would be taken for the beginning of the next answer.
+        let bare = status == 204 || status == 304 || asked.method == "HEAD";
+        if bare { head(out, status, headers) } else { answer(out, status, headers, b"why") }
     });
     let client = Client::new().unwrap();
     let all = [200, 201, 204, 206, 301, 302, 303, 304, 307, 308, 400, 401, 403, 404, 407, 410, 418, 429, 500, 502, 503];
