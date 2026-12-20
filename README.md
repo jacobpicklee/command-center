@@ -81,5 +81,5 @@ reasons for a failure are in `%LOCALAPPDATA%\command-center\log.txt`.
 
 ## License
 
-MIT. Colours are [Catppuccin](https://github.com/catppuccin/catppuccin) Mocha. Licences of included code are in
+[MIT](LICENSE). Colours are [Catppuccin](https://github.com/catppuccin/catppuccin) Mocha. Licences of included code are in
 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
