@@ -115,12 +115,13 @@ pub fn place(hwnd: isize, to: Bounds) {
     }
 }
 
-/// Not a dialog, a tool window or a console.
+/// Not a dialog, a tool window or a console, and nothing that cannot be activated: Windows itself puts such windows into
+/// other programs, for the keyboard layout for example.
 fn is_main(h: HWND) -> bool {
     window::is_top_level(h)
         && window::is_visible(h)
         && window::owner(h).is_none()
-        && window::ex_style(h) & WS_EX_TOOLWINDOW.0 == 0
+        && window::ex_style(h) & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE).0 == 0
         && !matches!(window::class_name(h).as_str(), "#32770" | "ConsoleWindowClass" | "Ghost")
 }
 
