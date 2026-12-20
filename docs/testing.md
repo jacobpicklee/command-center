@@ -23,7 +23,7 @@ cargo test -p cc-dock --lib -- --ignored --exact live_tests::on_the_desktop --no
 ## Pictures
 
 ```powershell
-cargo run -p cc-topbar --example shots     # also cc-dock, cc-launcher, cc-start, cc-center
+cargo run -p cc-topbar --example shots     # also cc-dock, cc-launcher, cc-start, cc-center, cc-music, cc-games
 cargo run -p cc-core --example gallery -- target\shots\gallery.png     # every drawing element once
 cargo test -p command-center               # writes the overlay's pictures
 ```
@@ -51,6 +51,9 @@ Close the program first (`command-center --quit`). Two copies would fight over t
 | `cc-sys sys`, `player` | Every system service, media buttons against a test player |
 | `cc-apps apps` | The app catalog, icons, matching |
 | `cc-wins wins` | The window list, read only |
+| `cc-music live` | What is playing, the player, memory. With `test`, against a media session of its own |
+| `cc-net memory` | Memory during downloads, against a server of its own. Opens nothing |
+| `cc-play fetch` | Checking and updating a game against the real server. Opens nothing |
 
 The comment at the top of each file explains the arguments. For example:
 
@@ -58,6 +61,14 @@ The comment at the top of each file explains the arguments. For example:
 cargo run -p cc-center --example live -- 30       # 30 seconds to try Win+N and Win+A by hand
 cargo run -p cc-dock --example live -- 20         # the dock for 20 seconds, with the taskbar hidden
 cargo run -p cc-apps --example apps -- note       # how apps rank for "note"
+```
+
+`fetch` needs an account that is signed in, and a release build. With a folder, it installs the game below that one and
+leaves the installed copy alone:
+
+```powershell
+cargo run --release -p cc-play --example fetch -- <account> C:\Temp\game 10     # stops after 10 seconds
+cargo run --release -p cc-play --example fetch -- <account> C:\Temp\game        # goes on from there
 ```
 
 Rules for live runs and for writing new ones:
@@ -69,7 +80,8 @@ Rules for live runs and for writing new ones:
   keyboard.
 - Use `App::with_config` with a temporary file and shortcuts nobody uses, never the real config.
 - Never call anything in `cc_sys::session`. It really locks, sleeps or restarts the PC.
-- Print counts, names and sizes, never what a notification or window says.
+- Print counts, names and sizes, never what a notification or window says, what is playing, or anything about an
+  account.
 
 ## Crash tests
 

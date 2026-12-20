@@ -85,7 +85,10 @@ and the defaults are used.
 | `hidden_tray_icons` | Exe names in lower case, without `.exe` |
 | `dock_pins`, `start_pins` | App ids. `cargo run -p cc-apps --example apps` lists them |
 | `[hotkeys]` `overlay`, `launcher` | Like `"Ctrl+Tab"` |
-| `[modules]` `bars`, `launcher`, `start`, `center` | Which modules are on |
+| `[modules]` `bars`, `launcher`, `start`, `center`, `music`, `games` | Which modules are on |
+| `[music]` `soloist` | Full path of `soloist.exe`, or its name if it is on `PATH` |
+| `[[games.accounts]]` `game`, `name`, `slot` | Accounts. `slot` is the character to start with, counted from 0 |
+| `[[games.groups]]` `game`, `name`, `accounts` | Accounts that start together, in this order |
 
 In `%LOCALAPPDATA%\command-center`:
 
@@ -95,6 +98,11 @@ In `%LOCALAPPDATA%\command-center`:
 | `usage.txt` | How often each app was opened, for ranking |
 | `taskbar.state` | The taskbar's original state. Exists only while it is hidden |
 | `guard.restart` | When the guard last restarted the program |
+| `soloist-volume.txt` | The volume to start Soloist with |
+| `games\<game>.json` | SHA-1, size and time of each file of a game, so that a check reads only what changed |
+
+Accounts are in Windows Credential Manager under `command-center:`. Soloist keeps its login in
+`%LOCALAPPDATA%\soloist`.
 
 ## Debugging
 

@@ -4,15 +4,16 @@
 
 ```
 command-center                 the exe: module list, overlay, arguments
-  ├─ cc-topbar  cc-dock  cc-launcher  cc-start  cc-center       modules: UI
+  ├─ cc-topbar  cc-dock  cc-launcher  cc-start  cc-center  cc-music  cc-games     modules: UI
   │    └─ cc-core              module system, windows, drawing, config
   ├─ cc-shell                  taskbar, guard process, Win key
-  └─ cc-apps  cc-sys  cc-tray  cc-notify  cc-wins               services: no UI
+  └─ cc-apps  cc-sys  cc-tray  cc-notify  cc-wins  cc-soloist  cc-play            services: no UI
+       ├─ cc-net               HTTPS
        └─ cc-base              small shared types, log
 ```
 
 UI crates depend on `cc-core` and on the services they need, never on each other. Services and `cc-shell` depend only
-on `cc-base` and `windows`. That way each crate can be built, run and tested alone.
+on `cc-base`, `cc-net` and `windows`. That way each crate can be built, run and tested alone.
 
 | Crate | What it offers |
 |---|---|
@@ -24,6 +25,9 @@ on `cc-base` and `windows`. That way each crate can be built, run and tested alo
 | `cc-tray` | `Tray`: other programs' notification-area icons, and clicks on them |
 | `cc-notify` | `Notifications`, `dnd` |
 | `cc-wins` | `Tracker` of taskbar windows, `activate`, `minimize`, `close`, `icon` |
+| `cc-net` | `Client`: `get`, `post`, `size` and `download` over HTTPS |
+| `cc-soloist` | `Soloist`: plays Spotify on this PC |
+| `cc-play` | `Game` and everything games share: accounts, `check`, `update`, `start` |
 
 ## Modules
 
@@ -35,7 +39,10 @@ Modules are compiled in. They do not know each other and talk only through `Ctx`
 
 - `ctx.act(Action::Notifications)` asks whichever module provides it. If none does, the program sends Windows' own
   shortcut instead (`stock_windows` in `main.rs`).
-- `ctx.broadcast(System::Unread(Some(3)))` tells everybody. The bell on the top bar works like this.
+- `ctx.broadcast(System::Unread(Some(3)))` tells everybody. The bell on the top bar works like this, and so does what
+  is playing.
+- `ctx.show_page(Page { .. })` puts a page into the overlay. The overlay draws the frame and passes on what happens
+  inside, without knowing whose page it is.
 
 [Creating modules](creating-modules.md) explains the API.
 
@@ -59,6 +66,40 @@ take about 50 MB, the software path takes about 3 MB, and a full-width bar takes
 Nothing is drawn unless a module calls `surface.draw(..)`, and that paints everything again. Coordinates inside a
 surface are logical pixels (`Rect`), so a paint function does not care about scaling. Places on the desktop are
 physical pixels (`PxRect`).
+
+## Music
+
+Spotify plays through Soloist, a program of Spotify's own without a window. `cc-soloist` starts it, or joins one that
+already runs, and talks to it over a web socket on this PC. One thread waits for news and one sends, so nothing is
+polled.
+
+- A Soloist that we started is in a job object: Windows ends it with us, even if we are killed. One that was already
+  running goes on.
+- The API key goes to Soloist's standard input and nowhere else. Soloist keeps it and the login.
+- `cc-music` shows Spotify whenever it plays. While it does not, any other program that Windows knows to be playing is
+  shown, such as a browser.
+
+## Games
+
+A game is one file in `cc-play` that says how to sign in, which files there are and how to start it. Everything else is
+shared, and the pages in `cc-games` are the same for every game.
+
+**Accounts.** A password is used once, to get a token from the game's server. The token is in Windows Credential
+Manager as `command-center:<game>:<name>`. The config has only names, characters and groups.
+
+**Updating.** The server lists every file with its SHA-1. `check` compares them with what is installed and remembers
+the result together with size and time, so that only changed files are read again. `update` then goes in this order:
+
+1. Each file is downloaded, unpacked and hashed in one go, six at a time, into `.update` in the game's folder.
+2. Only when all of them are there and right do they move into place, one after the other.
+
+So stopping, a cut connection or a full disk leaves the game as it was. If the PC goes off during step 2, the next
+check finds what is missing, and the update takes it from `.update` without downloading it again.
+
+Paths come from a server, so `paths.rs` refuses the whole list if one of them could lead out of the folder. Files that
+are not on the list are never touched.
+
+**Starting.** The game runs on its own and goes on when command-center ends.
 
 ## When something fails
 
@@ -107,4 +148,6 @@ The order in `main.rs` matters. Crash handlers come first, then the guard, then 
 - **Admin windows.** While one is in front, Windows hides key presses from us, and the Win key does what it always
   did.
 - **Store apps** live in windows of `ApplicationFrameHost.exe`. `cc-wins` finds the real process and app id.
+- **WinHTTP's timeouts** are up to 4 seconds late, and a server that sends one header now and then blocks a call for
+  ever. `cc-net` uses its asynchronous mode and waits by itself.
 - **Asking other programs' windows** must never wait for them. Use `SendMessageTimeoutW`: the program may hang.

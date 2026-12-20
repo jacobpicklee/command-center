@@ -1,8 +1,8 @@
 # command-center, for coding agents
 
-A native Windows 11 program in Rust: an overlay plus the modules Bars, Launcher, Start and Center. One exe, one UI
-thread, about 20 MB of memory. It hides the Windows taskbar and takes over the Win key, so a mistake here is visible
-to the whole desktop.
+A native Windows 11 program in Rust: an overlay plus the modules Bars, Launcher, Start, Center, Music and Games. One
+exe, one UI thread, about 20 MB of memory. It hides the Windows taskbar and takes over the Win key, so a mistake here is
+visible to the whole desktop.
 
 Read before changing things:
 
@@ -19,7 +19,7 @@ Run from the root of the repository. In Git Bash, cargo may need `export PATH="$
 cargo clippy --workspace --all-targets     # must give no warnings
 cargo test --workspace                     # safe at any time, touches nothing on the desktop
 cargo fmt --all -- --check
-cargo run -p cc-dock --example shots       # pictures in target/shots, also for topbar, launcher, start, center
+cargo run -p cc-dock --example shots       # pictures in target/shots, also for the other modules
 tools/install.ps1                          # release build, replaces and starts the installed copy
 ```
 
@@ -31,14 +31,16 @@ installed copy is running.
 | Path | What |
 |---|---|
 | `crates/command-center` | The exe: `MODULES`, arguments, the overlay |
-| `crates/cc-topbar`, `cc-dock`, `cc-launcher`, `cc-start`, `cc-center` | The modules' UI |
+| `crates/cc-topbar`, `cc-dock`, `cc-launcher`, `cc-start`, `cc-center`, `cc-music`, `cc-games` | The modules' UI |
 | `crates/cc-core` | Module system, windows, drawing, theme, config, menus, text field, shortcuts |
-| `crates/cc-apps`, `cc-sys`, `cc-tray`, `cc-notify`, `cc-wins` | Services without UI |
+| `crates/cc-apps`, `cc-sys`, `cc-tray`, `cc-notify`, `cc-wins`, `cc-soloist`, `cc-play` | Services without UI |
+| `crates/cc-net` | HTTPS |
 | `crates/cc-shell` | Hiding the taskbar, the guard process, the Win key |
 | `crates/cc-base` | `log!`, `Image`, `Callback`, paths, `no_panic`. No UI |
 | `tools/` | Install script and crash tests |
 
-UI crates use `cc-core` and services, never each other. Services use only `cc-base` and `windows`.
+UI crates use `cc-core` and services, never each other. Services use only `cc-base`, `cc-net` and
+`windows`, and a few small libraries.
 
 ## Rules
 
@@ -60,6 +62,13 @@ UI crates use `cc-core` and services, never each other. Services use only `cc-ba
 
 **Never inject code** into other processes, and no DLL hooks. Low-level keyboard hooks and out-of-context WinEvent
 hooks are fine.
+
+**Accounts are not ours to show.**
+
+- Tokens, passwords and keys are never in the config, the log, an error, a `Debug` output, a test or a picture. Tokens
+  live in Credential Manager.
+- What a server sends is data from a stranger: check it before it becomes a path, an address or a header.
+- Network calls block. Make them on a worker, and only because the user opened or clicked something.
 
 **Style**
 

@@ -38,7 +38,7 @@ windows = { workspace = true, features = ["Win32_System_Com"] }
 ```
 
 A module may use `cc-core` and the service crates (`cc-apps`, `cc-sys`, `cc-tray`, `cc-notify`, `cc-wins`,
-`cc-shell`), but no other module.
+`cc-soloist`, `cc-play`, `cc-shell`), but no other module.
 
 ## 2. What it looks like
 
@@ -292,7 +292,7 @@ pub struct Modules {
 }
 
 // In Default: whether it is on for somebody who has never chosen.
-Modules { bars: true, launcher: true, start: true, center: true, space: true }
+Modules { bars: true, launcher: true, start: true, center: true, music: true, games: true, space: true }
 
 // In get:
 "space" => self.space,
@@ -335,6 +335,8 @@ shows them as pages.
 | `Event::System(System::ExplorerRestarted)` | The taskbar is a new one. Surfaces with `reserve` take care of themselves |
 | `Event::System(System::ModulesChanged)` | A module was loaded, unloaded or failed |
 | `Event::System(System::Unread(n))` | The number of notifications |
+| `Event::System(System::Playing(p))` | What is playing: title, artist, cover. `None` if nothing is |
+| `Event::Page(id, input)` | One of your pages in the overlay was opened, closed or used |
 
 Inputs are `Hover`, `Down`, `Click`, `Drag`, `Wheel`, `Key`, `Char` and `Blur`. Positions are logical pixels from the
 top left of the surface.
@@ -350,6 +352,7 @@ top left of the surface.
 | `config()`, `update_config(\|c\| ..)` | Reads the config, or changes and saves it. Do not hold on to the first while calling the second |
 | `act(action)` | Asks whichever module provides it, such as `Action::Notifications` |
 | `broadcast(system)` | Tells every module |
+| `show_page(page)`, `hide_page(id)` | Adds, replaces or removes a page in the overlay |
 | `fail(why)` | Gives up: unloads this module and shows the reason in the overlay |
 
 ### Surfaces
@@ -365,10 +368,11 @@ something and keeps it on the monitor. `monitors()`, `primary()` and `at_cursor(
 
 ### Ready-made parts
 
-`Canvas` has `text`, `paragraph`, `glyph`, `bitmap`, `fill`, `outline`, `button`, `switch`, `slider`, `panel` and
-`clipped`. `cargo run -p cc-core --example gallery -- target\shots\gallery.png` draws most of them. `Menu`, `Tip` and
-`TextField` are there for context menus, tooltips and typing. Look up icon codes on the [Nerd
-Fonts](https://www.nerdfonts.com/cheat-sheet) site, and check in a picture that the icon exists.
+`Canvas` has `text`, `paragraph`, `glyph`, `bitmap`, `fill`, `outline`, `button`, `switch`, `slider`, `panel`,
+`clipped`, `push`, `link`, `tabs`, `progress` and `entry`. `cargo run -p cc-core --example gallery --
+target\shots\gallery.png` draws most of them. `Menu`, `Tip` and `TextField` are there for context menus, tooltips and
+typing. `TextField::secret()` is for passwords. Look up icon codes on the
+[Nerd Fonts](https://www.nerdfonts.com/cheat-sheet) site, and check in a picture that the icon exists.
 
 ## Recipes
 
@@ -389,6 +393,37 @@ Event::System(System::DisplayChanged) => self.panel = None,
 ```
 
 The overlay, in `crates/command-center/src/overlay.rs`, is a complete one in a single file.
+
+**A page in the overlay.** Good for anything too big for a panel, and for settings. Draw inside `Page::AREA`, and show
+the page again after every change:
+
+```rust
+fn show(&self) {
+    let view = self.view.clone();
+    self.ctx.show_page(Page {
+        id: "space",
+        section: Section::Program,
+        title: "Space".into(),
+        icon: PageIcon::Glyph('\u{f02ca}'),
+        mark: None,
+        keeps_esc: false,
+        paint: Rc::new(move |c| page::paint(&view, c)),
+    });
+}
+
+// In `event`:
+Event::Page("space", PageInput::Opened) => self.read(),
+Event::Page("space", PageInput::Input(Input::Click { id: page::AGAIN, .. })) => self.read(),
+Event::Page("space", PageInput::Closed) => self.forget(),
+```
+
+Call `show` in `load` too, or the page is not listed. The overlay redraws hover by itself. On `Closed`, let go of
+bitmaps and of everything else that only the page needed. `ctx.act(Action::Page("space"))` opens the overlay there.
+
+**A new game.** Copy `crates/cc-play/src/clash.rs`, describe the game in it, and add it to `GAMES` in `lib.rs`.
+Accounts, groups, updating and the pages come with it. Let the game say no more than it has to: what another game could
+need too belongs in the shared code. Treat every answer of a server as if it were made to do harm, and never put a token, a
+password or a user name into an error or the log.
 
 **State from a service.** Start it in `load` and keep it. Its news arrive as messages.
 
