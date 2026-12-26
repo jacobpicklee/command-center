@@ -2,7 +2,7 @@
 //!
 //! `live` copies two texts of its own, pastes one of them into a window of its own through the panel, deletes the
 //! other one, and then opens and closes the panel 40 times and reports memory. Everything it copied leaves the
-//! history again, and the clipboard gets back what was on it. Ends when the user touches the keyboard or mouse.
+//! history again, and the clipboard gets back what was on it. Ends when somebody moves the mouse during the rounds.
 //!
 //! `live hand [seconds]` only waits for Win+V.
 //!
@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
 use windows::ApplicationModel::DataTransfer::{Clipboard, ClipboardHistoryItem, DataPackage, StandardDataFormats};
-use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData, OpenClipboard, RegisterClipboardFormatW,
     SetClipboardData,
@@ -24,7 +24,7 @@ use windows::Win32::System::ProcessStatus::{
     K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
 };
 use windows::Win32::System::Threading::{GetCurrentProcess, GetCurrentThreadId, GetProcessHandleCount};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO, SetFocus};
+use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_MOUSE, SendInput, SetFocus};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{BOOL, w};
 
@@ -193,6 +193,9 @@ fn text_window() -> Option<(isize, isize)> {
                 Some(module),
                 None,
             )?;
+            // Windows refuses unless this process had the last input, so send an empty one.
+            let nothing = INPUT { r#type: INPUT_MOUSE, ..Default::default() };
+            SendInput(&[nothing], size_of::<INPUT>() as i32);
             let _ = SetForegroundWindow(window);
             let _ = SetFocus(Some(edit));
             Ok((window, edit))
@@ -242,10 +245,10 @@ fn type_text(text: &str) {
     text.chars().for_each(|c| post(WM_CHAR, c as usize));
 }
 
-fn last_input() -> u32 {
-    let mut info = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
-    let _ = unsafe { GetLastInputInfo(&mut info) };
-    info.dwTime
+fn pointer() -> (i32, i32) {
+    let mut at = POINT::default();
+    let _ = unsafe { GetCursorPos(&mut at) };
+    (at.x, at.y)
 }
 
 fn usage() -> String {
@@ -267,7 +270,8 @@ struct Driver {
     edit: isize,
     step: usize,
     cycle: usize,
-    input: u32,
+    /// Where the pointer was when the rounds began.
+    pointer: Option<(i32, i32)>,
 }
 
 impl Driver {
@@ -278,7 +282,7 @@ impl Driver {
         ctx.once(STEP, Duration::from_millis(700));
         // Should a step never come.
         ctx.once(END, Duration::from_secs(50));
-        Ok(Box::new(Driver { ctx: ctx.clone(), before, window, edit, step: 0, cycle: 0, input: 0 }))
+        Ok(Box::new(Driver { ctx: ctx.clone(), before, window, edit, step: 0, cycle: 0, pointer: None }))
     }
 
     fn in_front(&self) -> bool {
@@ -328,7 +332,7 @@ impl Driver {
             }),
             // Two steps for each round.
             _ if self.cycle < CYCLES => {
-                if self.input != 0 && last_input().wrapping_sub(self.input) > 2_000 {
+                if *self.pointer.get_or_insert_with(pointer) != pointer() {
                     println!("somebody uses the PC, so the test ends here");
                     return Err(windows::core::Error::empty());
                 }
