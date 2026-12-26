@@ -94,8 +94,6 @@ pub fn paint(view: &View, icon: Option<&Bitmap>, c: &Canvas) {
         return;
     }
     let scrolls = view.max_scroll() > 0.0;
-    // One button stands out, and what the card asks for comes first.
-    let mut primary = view.card.as_ref().is_none_or(|card| card.bar.is_some() || card.button.is_none());
     r.take_top(GAP);
     c.clipped(r, |c| {
         let mut row = Rect { y: r.y - view.scroll, h: ROW, w: r.w - if scrolls { 10.0 } else { 0.0 }, ..r };
@@ -103,7 +101,7 @@ pub fn paint(view: &View, icon: Option<&Bitmap>, c: &Canvas) {
             let end = End::of(account.doing, view.can_play);
             let about = if let End::SignIn = end { ("Signed out", PEACH) } else { ("", PEACH) };
             let id = ACCOUNT_PLAY + i as Id;
-            paint_row(c, row, &Row { glyph: '\u{f007}', name: &account.name, about, id, end }, &mut primary);
+            paint_row(c, row, &Row { glyph: '\u{f007}', name: &account.name, about, id, end });
             row.y += ROW + GAP;
         }
     });
@@ -194,7 +192,7 @@ impl End {
     const STARTING: End = End::Says("Starting", ACCENT, None);
 }
 
-pub fn paint_row(c: &Canvas, r: Rect, row: &Row, primary: &mut bool) {
+pub fn paint_row(c: &Canvas, r: Rect, row: &Row) {
     let &Row { glyph, name, about: (about, color), id, end } = row;
     c.fill(r, 8.0, MANTLE);
     let mut r = r.inset(12.0, 6.0);
@@ -205,10 +203,7 @@ pub fn paint_row(c: &Canvas, r: Rect, row: &Row, primary: &mut bool) {
     r.take_right(8.0);
     let narrow = Rect { x: side.right() - 76.0, w: 76.0, ..side };
     match end {
-        End::Play => {
-            let look = if std::mem::take(primary) { Look::Primary } else { Look::Plain };
-            c.push(id, narrow, '\u{f04b}', "Play", look);
-        }
+        End::Play => c.push(id, narrow, '\u{f04b}', "Play", Look::Plain),
         End::NoPlay => c.push(id, narrow, '\u{f04b}', "Play", Look::Off),
         End::SignIn => c.push(id, side, '\u{f084}', "Sign in", Look::Plain),
         End::ForceClose => c.push(id, side, '\u{f00d}', "Force close", Look::Plain),

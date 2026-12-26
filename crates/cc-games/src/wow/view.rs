@@ -51,7 +51,6 @@ pub fn paint(view: &View, icon: Option<&Bitmap>, c: &Canvas) {
         r.take_top(10.0);
         paint_note(card, r.take_top(card_height(card)), c);
     }
-    let mut primary = view.card.is_none();
     for (i, (wow, row)) in view.rows.iter().enumerate() {
         r.take_top(GAP);
         let blocked = if let Row::Blocked(by) = row { blocked(by) } else { String::new() };
@@ -63,7 +62,7 @@ pub fn paint(view: &View, icon: Option<&Bitmap>, c: &Canvas) {
             Row::Busy(step) => busy(*step),
         };
         let row = widget::Row { glyph: '\u{f11b}', name: wow.name(), about: (about, color), id: PLAY + i as Id, end };
-        paint_row(c, r.take_top(ROW), &row, &mut primary);
+        paint_row(c, r.take_top(ROW), &row);
     }
     if let Some(line) = &view.line {
         r.take_top(GAP);
