@@ -62,6 +62,7 @@ until the installed copy starts the next time.
 | none | Runs the program |
 | `--quit` | Ends the running copy the normal way |
 | `--restore` | Puts the Windows taskbar back, whatever state things are in |
+| `--open ...` | Used by the program itself to open apps, files and folders |
 | `--guard ...` | Used by the program itself to start its guard process |
 
 ## Install

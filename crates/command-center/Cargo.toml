@@ -19,6 +19,7 @@ cc-dock.workspace = true
 cc-games.workspace = true
 cc-launcher.workspace = true
 cc-music.workspace = true
+cc-apps.workspace = true
 cc-screenshots.workspace = true
 cc-clipboard.workspace = true
 cc-shell.workspace = true

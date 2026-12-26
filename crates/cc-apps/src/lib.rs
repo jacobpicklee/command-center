@@ -16,7 +16,7 @@ use std::path::PathBuf;
 pub use catalog::Catalog;
 pub use fuzzy::{Match, fuzzy};
 pub use icon::{icon, icon_for_file};
-pub use launch::{launch, show_in_folder};
+pub use launch::{ARGUMENT as OPEN, launch, open, open_from_arguments, open_with, show_in_folder};
 pub use usage::Usage;
 
 #[derive(Clone, Debug, PartialEq, Eq)]

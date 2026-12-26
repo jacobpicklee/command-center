@@ -254,8 +254,10 @@ impl Screenshots {
                 }
             }
             Input::Click { button, .. } => {
-                if let (Button::Left, Some(file)) = (button, note.file.take()) {
-                    cc_apps::show_in_folder(&file);
+                if let (Button::Left, Some(file)) = (button, note.file.take())
+                    && let Err(e) = cc_apps::show_in_folder(&file)
+                {
+                    log!("the screenshot's folder does not open: {e}");
                 }
                 self.close_note();
             }

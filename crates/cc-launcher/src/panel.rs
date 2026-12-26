@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 use windows::Win32::Foundation::POINT;
-use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow, GetCursorPos};
+use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
 /// How long typing has to pause before the index is asked.
 const PAUSE: Duration = Duration::from_millis(120);
@@ -65,11 +65,6 @@ fn pointer() -> (i32, i32) {
 fn place(monitor: &Monitor, height: f32) -> PxRect {
     let (w, h) = ((WIDTH * monitor.scale).round() as i32, (height * monitor.scale).round() as i32);
     PxRect::new(monitor.rect.x + (monitor.rect.w - w) / 2, monitor.rect.y + monitor.rect.h / 4, w, h)
-}
-
-/// Lets what we are about to start come to the front.
-fn hand_over_foreground() {
-    let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
 }
 
 impl Launcher {
@@ -312,7 +307,6 @@ impl Launcher {
         let Some(item) = p.list.items.get(index) else { return };
         match item.target.clone() {
             Target::App(app) => {
-                hand_over_foreground();
                 if let Err(e) = cc_apps::launch(&app, admin) {
                     log!("starting {}: {e}", app.name);
                 }
@@ -333,16 +327,14 @@ impl Launcher {
                 self.close();
             }
             Target::File(file) => {
-                hand_over_foreground();
                 if admin {
-                    cc_apps::show_in_folder(std::path::Path::new(&file.path))
+                    run::show_in_folder(&file.path)
                 } else {
                     run::open(&file.path)
                 }
                 self.close();
             }
             Target::Command(command) => {
-                hand_over_foreground();
                 run::command(&command, admin);
                 self.close();
             }
@@ -355,7 +347,6 @@ impl Launcher {
                 }
             },
             Target::Url(url) | Target::Search(url) => {
-                hand_over_foreground();
                 run::open(&url);
                 self.close();
             }

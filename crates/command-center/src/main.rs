@@ -3,6 +3,7 @@
 //! - no arguments: run
 //! - `--quit`: end the running copy normally
 //! - `--restore`: put the Windows taskbar back, whatever state things are in
+//! - `--open ...`: used by the program itself, see `cc_apps::open_with`
 //! - `--guard ...`: used by the program itself, see `cc_shell::guard`
 #![windows_subsystem = "windows"]
 
@@ -93,6 +94,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let code = match args.first().map(String::as_str) {
         Some("--guard") => guard::run(&args),
+        Some(cc_apps::OPEN) => report(cc_apps::open_from_arguments(args.get(1..).unwrap_or_default())),
         Some("--restore") => report(taskbar::restore()),
         Some("--quit") => i32::from(!windows_bits::ask_to_quit()),
         _ => report(run()),
@@ -117,6 +119,9 @@ fn run() -> Result<()> {
     // Explorer may still be starting at login; the dock then picks up the saved state itself.
     if let Err(e) = taskbar::restore() {
         log!("taskbar not restored at start: {e}");
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        cc_apps::open_with(exe);
     }
     let app = App::new(MODULES, stock_windows)?;
     let guard = guard::Guard::spawn(app.ctx().main_window())

@@ -1,54 +1,26 @@
-//! Starting things that are not apps. The shell can take seconds, so it works on its own thread.
+//! Opening things that are not apps.
 
-use std::path::PathBuf;
-use windows::Win32::Foundation::{CloseHandle, E_ACCESSDENIED, ERROR_CANCELLED};
-use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize};
+use std::path::{Path, PathBuf};
+use windows::Win32::Foundation::{CloseHandle, E_ACCESSDENIED};
 use windows::Win32::System::Threading::{
     CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_CONSOLE, CreateProcessW, PROCESS_CREATION_FLAGS, PROCESS_INFORMATION,
     STARTUPINFOW,
 };
-use windows::Win32::UI::Shell::{SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW};
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-use windows::core::{HSTRING, PCWSTR, PWSTR, Result, w};
-
-fn on_thread(what: String, job: impl FnOnce() -> Result<()> + Send + 'static) {
-    let spawned = std::thread::Builder::new().name("cc-run".into()).spawn(move || {
-        cc_base::no_panic((), || unsafe {
-            let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-            // Saying no to the UAC prompt is an answer, not an error.
-            if let Err(e) = job()
-                && e.code() != ERROR_CANCELLED.to_hresult()
-            {
-                cc_core::log!("{what}: {e}");
-            }
-            if com.is_ok() {
-                CoUninitialize();
-            }
-        })
-    });
-    if let Err(e) = spawned {
-        cc_core::log!("no thread to start with: {e}");
-    }
-}
-
-/// The shell's own "open", for files, folders and URLs. Inherits none of our handles.
-fn shell_open(file: &str, parameters: &str, admin: bool) -> Result<()> {
-    let (file, parameters) = (HSTRING::from(file), HSTRING::from(parameters));
-    let mut info = SHELLEXECUTEINFOW {
-        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
-        fMask: SEE_MASK_NOASYNC,
-        lpVerb: if admin { w!("runas") } else { PCWSTR::null() },
-        lpFile: PCWSTR(file.as_ptr()),
-        lpParameters: PCWSTR(parameters.as_ptr()),
-        nShow: SW_SHOWNORMAL.0,
-        ..Default::default()
-    };
-    unsafe { ShellExecuteExW(&mut info) }
-}
+use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
+use windows::core::{HSTRING, PCWSTR, PWSTR, Result};
 
 pub fn open(target: &str) {
-    let target = target.to_string();
-    on_thread(format!("opening {target}"), move || shell_open(&target, "", false));
+    report("opening", target, cc_apps::open(target, "", false));
+}
+
+pub fn show_in_folder(path: &str) {
+    report("showing", path, cc_apps::show_in_folder(Path::new(path)));
+}
+
+fn report(doing: &str, what: &str, done: Result<()>) {
+    if let Err(e) = done {
+        cc_core::log!("{doing} {what}: {e}");
+    }
 }
 
 fn cmd_exe() -> PathBuf {
@@ -66,17 +38,26 @@ pub fn command(command: &str, admin: bool) {
     let cmd = cmd_exe();
     let cmd = cmd.to_string_lossy().into_owned();
     let arguments = arguments(command);
-    on_thread(format!("running {command}"), move || {
-        if admin {
-            return shell_open(&cmd, &arguments, true);
-        }
+    if admin {
+        return report("running", command, cc_apps::open(&cmd, &arguments, true));
+    }
+    // So that its window may come to the front.
+    let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+    let what = command.to_string();
+    let work = move || {
         // Out of any job we are in, so it outlives us; not every job allows that.
         let flags = CREATE_NEW_CONSOLE | CREATE_BREAKAWAY_FROM_JOB;
-        match start(&cmd, &arguments, flags) {
+        let done = match start(&cmd, &arguments, flags) {
             Err(e) if e.code() == E_ACCESSDENIED => start(&cmd, &arguments, CREATE_NEW_CONSOLE),
             other => other,
-        }
-    });
+        };
+        report("running", &what, done);
+    };
+    // Virus scanners can hold up a new process for longer than a click may take.
+    let spawned = std::thread::Builder::new().name("cc-run".into()).spawn(|| cc_base::no_panic((), work));
+    if let Err(e) = spawned {
+        cc_core::log!("running {command}: {e}");
+    }
 }
 
 fn start(program: &str, arguments: &str, flags: PROCESS_CREATION_FLAGS) -> Result<()> {

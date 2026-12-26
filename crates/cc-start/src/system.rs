@@ -6,7 +6,6 @@ use cc_core::{Result, log};
 use cc_sys::session;
 use windows::Win32::Security::Authentication::Identity::{GetUserNameExW, NameDisplay};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_RETURN};
-use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
 use windows::core::PWSTR;
 
 /// What the module does to the PC. Tests and examples put their own functions here.
@@ -34,9 +33,6 @@ fn session_power(power: Power) -> Result<()> {
 }
 
 fn open_app(app: &App, admin: bool, usage: &mut Usage) {
-    // The app starts from another thread after our panel is gone, so hand over the right to the
-    // foreground now, while we still have it.
-    let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
     match cc_apps::launch(app, admin) {
         Ok(()) => usage.record(&app.id),
         Err(e) => log!("start: {}: {e}", app.name),

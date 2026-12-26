@@ -21,7 +21,7 @@ on `cc-base`, `cc-net` and `windows`. That way each crate can be built, run and 
 | `cc-base` | `Image`, `Callback<T>`, `log!`, `no_panic`, `keep_mta`, wide strings, data and config folders |
 | `cc-core` | `Module`, `Ctx`, `App`, `Surface`, `Canvas`, `Menu`, `Tip`, `TextField`, `Config`, `theme`, `shot` |
 | `cc-shell` | `taskbar::HiddenTaskbar`, `guard::Guard`, `keys::claim` |
-| `cc-apps` | `Catalog` of installed apps, `icon`, `launch`, `fuzzy`, `Usage` |
+| `cc-apps` | `Catalog` of installed apps, `icon`, `launch`, `open`, `fuzzy`, `Usage` |
 | `cc-sys` | `audio`, `media`, `network`, `bluetooth`, `disks`, `session` (lock, sleep, restart and so on) |
 | `cc-tray` | `Tray`: other programs' notification-area icons, and clicks on them |
 | `cc-notify` | `Notifications`, `dnd` |
@@ -70,6 +70,13 @@ physical pixels (`PxRect`).
 
 `surface.draw_pixels(..)` is for the rare window that shows a ready picture. It hands out the window's own memory and
 sends only the part that changed to the screen, so that the frozen screen can keep up with the pointer.
+
+## Opening things
+
+To open an app, file or folder, the shell loads its search parser, word lists and other programs' menu handlers into
+the program that asks, and never unloads them. `cc-apps` therefore starts the same exe again with `--open` and the thing
+to open. That copy takes everything with it when it ends, a moment later. Tests and examples have no such exe and
+open things in their own process.
 
 ## Music
 
