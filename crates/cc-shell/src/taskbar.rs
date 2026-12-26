@@ -29,8 +29,8 @@ use windows::Win32::UI::Shell::ABS_AUTOHIDE;
 use windows::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW, DestroyWindow, EVENT_OBJECT_SHOW,
     GWLP_USERDATA, GetWindowLongPtrW, KillTimer, MSGFLT_ALLOW, OBJID_WINDOW, PostMessageW, RegisterClassW,
-    RegisterWindowMessageW, SetTimer, SetWindowLongPtrW, WINEVENT_OUTOFCONTEXT, WM_APP, WM_ENDSESSION, WM_TIMER,
-    WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
+    RegisterWindowMessageW, SetTimer, SetWindowLongPtrW, WINEVENT_OUTOFCONTEXT, WM_APP, WM_DISPLAYCHANGE,
+    WM_ENDSESSION, WM_TIMER, WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::{Error, Owned, PCWSTR, Result, w};
 
@@ -39,7 +39,7 @@ const SHOWN: u32 = WM_APP;
 /// Auto-hide is set (`wParam` 1) or could not be (0).
 const SETTLED: u32 = WM_APP + 1;
 const TIMER: usize = 1;
-/// Explorer's bars come back a few times in this time after it switched to auto-hide.
+/// Explorer's bars come back a few times in this time after it switched to auto-hide, or after displays changed.
 const SETTLING: Duration = Duration::from_secs(10);
 const OWNER: PCWSTR = w!("Local\\command-center-taskbar-owner");
 
@@ -67,8 +67,8 @@ struct Hider {
     /// Explorer is busy switching to auto-hide.
     settling: Cell<bool>,
     started: Instant,
-    /// When we last asked Explorer for auto-hide.
-    asked: Cell<Instant>,
+    /// When we last asked Explorer for auto-hide, or displays last changed.
+    stirred: Cell<Instant>,
 }
 
 impl HiddenTaskbar {
@@ -160,7 +160,7 @@ impl Hider {
             waiting: Cell::default(),
             settling: Cell::default(),
             started: Instant::now(),
-            asked: Cell::new(Instant::now()),
+            stirred: Cell::new(Instant::now()),
         })
     }
 
@@ -204,7 +204,7 @@ impl Hider {
             }
         })?;
         self.settling.set(true);
-        self.asked.set(Instant::now());
+        self.stirred.set(Instant::now());
         Ok(())
     }
 
@@ -238,7 +238,7 @@ impl Hider {
         if !self.is_active() || self.settling.get() || self.waiting.get() || !bars::visible(bar) {
             return;
         }
-        let (now, settling) = (self.started.elapsed().as_millis() as u64, self.asked.get().elapsed() < SETTLING);
+        let (now, settling) = (self.started.elapsed().as_millis() as u64, self.stirred.get().elapsed() < SETTLING);
         let answer = self.policy.borrow_mut().shown(bar.0 as isize, now, settling);
         match answer {
             Answer::HideNow => self.hide_again(),
@@ -336,6 +336,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
             SHOWN => hider.on_shown(HWND(wparam.0 as _)),
             SETTLED if hider.is_active() => hider.on_settled(wparam.0 == 1),
             WM_TIMER => hider.on_timer(),
+            WM_DISPLAYCHANGE => hider.stirred.set(Instant::now()),
             // Windows ends us soon after this, and the auto-hide setting would outlive the reboot.
             WM_ENDSESSION if wparam.0 != 0 => hider.give_back(),
             m if m == hider.taskbar_created => hider.on_taskbar_created(),

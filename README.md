@@ -30,7 +30,7 @@ Each one loads and unloads on its own from the overlay. With a module off, Windo
 | **Bars** | A top bar and a dock on every monitor. The bar shows what is playing, the clock, tray icons, disks, network, volume and notifications. The dock shows pinned and running apps |
 | **Launcher** | Finds apps and files, calculates, and runs commands |
 | **Start** | Search, pinned apps, all apps and power buttons on the Win key |
-| **Center** | Notifications with a calendar, and quick settings |
+| **Center** | Notifications with a calendar, quick settings, and everything your monitors let a PC set: brightness, colors, input, resolution and more |
 | **Music** | Plays Spotify on this PC, with a small player and the queue. Also shows what other programs play |
 | **Games** | Updates and starts games, with one account or several at once |
 | **Screenshots** | Copies pictures of the screen and saves them in your Screenshots folder |
@@ -100,7 +100,7 @@ overlay, and delete that folder together with the two below. Games stay installe
 | Path | Holds |
 |---|---|
 | `%APPDATA%\command-center` | Settings: `config.toml` |
-| `%LOCALAPPDATA%\command-center` | Log, usage counts, what was found when checking games, and the state of the Windows taskbar while it is hidden |
+| `%LOCALAPPDATA%\command-center` | Log, usage counts, what was found when checking games, what your monitors can do, and the state of the Windows taskbar while it is hidden |
 | Credential Manager, `command-center:…` | One entry for each account of a game |
 
 ## If something goes wrong

@@ -48,7 +48,7 @@ static MODULES: &[ModuleDef] = &[
     ModuleDef {
         id: "center",
         name: "Center",
-        about: "notifications, quick settings",
+        about: "notifications, quick settings, monitors",
         listed: true,
         parts: &[Part { name: "center", load: cc_center::load }],
     },

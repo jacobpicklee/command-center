@@ -1,5 +1,6 @@
-//! The quick settings page: four tiles, the volume and the output devices.
+//! The quick settings page: four tiles, the volume, the brightness of the monitors and the output devices.
 
+use crate::screens::Bright;
 use crate::{PAD, WIDTH};
 use cc_core::theme::*;
 use cc_core::{Canvas, Id, Rect, Style};
@@ -12,6 +13,14 @@ pub const NETWORK: Id = 22;
 pub const SETTINGS: Id = 23;
 pub const MUTE: Id = 24;
 pub const SLIDER: Id = 25;
+/// Opens the page with everything else about monitors.
+pub const MONITORS: Id = 26;
+/// The slider for all monitors at once.
+pub const BRIGHT_ALL: Id = 30;
+/// Plus the place of the monitor.
+pub const BRIGHT: Id = 40;
+/// Plus the place of the monitor.
+pub const BRING_BACK: Id = 60;
 pub const DEVICE: Id = 100;
 
 const HEADER: f32 = 40.0;
@@ -20,6 +29,8 @@ const GAP: f32 = 8.0;
 const VOLUME: f32 = 40.0;
 const HEADING: f32 = 30.0;
 const ROW: f32 = 34.0;
+const BRIGHT_ROW: f32 = 32.0;
+const NAME: f32 = 112.0;
 
 /// The last known state. Small enough to keep while closed, so the panel opens without gaps.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -30,16 +41,29 @@ pub struct View {
     /// The inner `None` means there is no radio.
     pub bluetooth: Option<Option<bool>>,
     pub dnd: Option<bool>,
+    /// From the left to the right.
+    pub screens: Vec<Bright>,
 }
 
 fn devices(v: &View) -> &[audio::Device] {
     v.audio.as_ref().map_or(&[], |a| &a.devices)
 }
 
+/// The average, if there is more than one to set.
+pub fn all_screens(v: &View) -> Option<f32> {
+    let levels: Vec<f32> = v.screens.iter().filter(|s| !s.away).filter_map(|s| s.level).collect();
+    (levels.len() > 1).then(|| levels.iter().sum::<f32>() / levels.len() as f32)
+}
+
+fn brightness_height(v: &View) -> f32 {
+    let rows = v.screens.len() + usize::from(all_screens(v).is_some());
+    if rows == 0 { 0.0 } else { HEADING + rows as f32 * BRIGHT_ROW }
+}
+
 pub fn height(v: &View) -> f32 {
     let list = devices(v).len() as f32 * ROW;
     let heading = if list > 0.0 { HEADING } else { 0.0 };
-    2.0 * PAD + HEADER + 2.0 * TILE + GAP + 10.0 + VOLUME + heading + list
+    2.0 * PAD + HEADER + 2.0 * TILE + GAP + 10.0 + VOLUME + brightness_height(v) + heading + list
 }
 
 pub fn paint(v: &View, c: &Canvas) {
@@ -59,6 +83,7 @@ pub fn paint(v: &View, c: &Canvas) {
     }
 
     volume(v, c, r.take_top(VOLUME));
+    brightness(v, c, r.take_top(brightness_height(v)));
     if devices(v).is_empty() {
         return;
     }
@@ -158,6 +183,41 @@ fn volume(v: &View, c: &Canvas, mut r: Rect) {
     let style = Style::new(12.5, if audio.muted { OVERLAY1 } else { SUBTEXT1 }).right();
     c.text(&format!("{percent}%"), Rect { w: number.w - 10.0, ..number }, style);
     c.slider(SLIDER, r.inset(2.0, 6.0), audio.volume);
+}
+
+fn brightness(v: &View, c: &Canvas, mut r: Rect) {
+    if v.screens.is_empty() {
+        return;
+    }
+    let heading = r.take_top(HEADING).inset(10.0, 0.0);
+    let heading = Rect { y: heading.y + 2.0, ..heading };
+    c.text("Brightness", heading, Style::new(12.0, ACCENT).bold());
+    c.link(MONITORS, heading, "More");
+    if let Some(level) = all_screens(v) {
+        bright_row(c, r.take_top(BRIGHT_ROW), BRIGHT_ALL, "All monitors", level);
+    }
+    for (screen, i) in v.screens.iter().zip(0..) {
+        let row = r.take_top(BRIGHT_ROW);
+        match screen.level {
+            _ if screen.away => {
+                c.text(&screen.name, row.inset(10.0, 0.0), Style::new(12.5, SUBTEXT0));
+                c.link(BRING_BACK + i, row.inset(10.0, 0.0), "Bring it back");
+            }
+            Some(level) => bright_row(c, row, BRIGHT + i, &screen.name, level),
+            None => {
+                let text = if screen.waiting { "…" } else { "Does not answer" };
+                c.text(&screen.name, row.inset(10.0, 0.0), Style::new(12.5, SUBTEXT0));
+                c.text(text, row.inset(10.0, 0.0), Style::new(11.5, OVERLAY1).right());
+            }
+        }
+    }
+}
+
+fn bright_row(c: &Canvas, mut r: Rect, id: Id, name: &str, level: f32) {
+    r = r.inset(10.0, 0.0);
+    c.text(name, r.take_left(NAME), Style::new(12.5, TEXT));
+    c.text(&format!("{:.0}%", level * 100.0), r.take_right(44.0), Style::new(12.5, SUBTEXT1).right());
+    c.slider(id, r.inset(2.0, 3.0), level);
 }
 
 #[cfg(test)]

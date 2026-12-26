@@ -123,8 +123,9 @@ impl CrashTest {
     /// Opens and closes every panel in turn.
     fn open_everything(&mut self) {
         // On its music page, because the page of a game would ask the game's server every time.
-        const ACTIONS: [[Action; 2]; 7] = [
+        const ACTIONS: [[Action; 2]; 8] = [
             [Action::Page("music"), Action::Overlay],
+            [Action::Page("monitors"), Action::Overlay],
             [Action::Launcher; 2],
             [Action::Start; 2],
             [Action::Notifications; 2],

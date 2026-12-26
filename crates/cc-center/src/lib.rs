@@ -1,7 +1,9 @@
 //! Our own notification center (Win+N) and quick settings (Win+A).
 //!
+//! It also has the Monitors page in the overlay, see `screens`.
+//!
 //! While closed it keeps the shortcuts, the notification list and do not disturb. Sound, network and
-//! Bluetooth are only watched while quick settings is open. Dropping the module gives both shortcuts
+//! Bluetooth are only watched, and monitors only asked, while quick settings is open. Dropping the module gives both shortcuts
 //! back to Windows.
 
 // Public for `examples/shots.rs`.
@@ -15,6 +17,8 @@ pub mod locale;
 pub mod notes;
 #[doc(hidden)]
 pub mod quick;
+#[doc(hidden)]
+pub mod screens;
 
 use calendar::Month;
 use cc_core::{
@@ -51,6 +55,7 @@ enum Msg {
     Audio(audio::State),
     Network(network::State),
     Bluetooth(Option<bool>),
+    Screens(screens::Msg),
     /// Settings is on its way to the front.
     LeftForSettings,
 }
@@ -88,6 +93,7 @@ struct Center {
     _dnd: Option<dnd::Watch>,
     store: notes::Store,
     quick: quick::View,
+    screens: screens::Screens,
     /// The volume the user just chose. Until `SETTLED`, older values reported by Windows are not shown.
     held: Option<f32>,
     /// Opening this notification closes the panel, once Windows says it is gone.
@@ -120,6 +126,7 @@ pub fn load_only(ctx: &Ctx, only: Option<&'static str>) -> Result<Box<dyn Module
         _dnd: dnd,
         store: notes::Store::default(),
         quick: quick::View::default(),
+        screens: screens::Screens::new(ctx),
         held: None,
         opening: None,
         unread: None,
@@ -142,6 +149,9 @@ impl Module for Center {
                 }
             }
             Event::Surface(id, input) => {
+                if self.screens.surface(id, &input) {
+                    return self.draw_quick();
+                }
                 // A panel that was just replaced may still have events waiting.
                 if self.panel.as_ref().is_some_and(|p| p.surface.id() == id) {
                     self.input(input);
@@ -151,6 +161,7 @@ impl Module for Center {
                 self.store.expire(Instant::now());
                 self.list_changed();
             }
+            Event::Timer(screens::TICK) => self.screens.tick(),
             Event::Timer(SETTLED) => {
                 self.held = None;
                 if let Some(audio) = self.audio() {
@@ -158,7 +169,15 @@ impl Module for Center {
                 }
                 self.draw();
             }
-            Event::System(System::DisplayChanged) => self.close(),
+            Event::System(System::DisplayChanged) => {
+                self.close();
+                self.screens.displays_changed();
+            }
+            Event::Page(screens::PAGE, input) => {
+                if let Some(page) = self.screens.page(input) {
+                    self.open_settings(page);
+                }
+            }
             // A bar that was just loaded has not heard the count yet.
             Event::System(System::ModulesChanged) => {
                 if let Some(unread) = self.unread {
@@ -216,6 +235,10 @@ impl Center {
                 self.quick.bluetooth = Some(state);
                 self.draw_quick();
             }
+            Msg::Screens(news) => {
+                self.screens.message(news);
+                self.draw_quick();
+            }
             Msg::LeftForSettings => self.close(),
         }
     }
@@ -249,7 +272,10 @@ impl Center {
                 self.ctx.timer(REFRESH, Duration::from_secs(30));
                 Page::Inbox(Box::new(self.inbox()))
             }
-            Which::Quick => Page::Quick(self.services()),
+            Which::Quick => {
+                self.screens.quick(true);
+                Page::Quick(self.services())
+            }
         };
         self.panel = Some(Panel { surface, monitor, page });
         self.draw();
@@ -264,6 +290,7 @@ impl Center {
         self.held = None;
         self.opening = None;
         self.panel = None;
+        self.screens.quick(false);
     }
 
     fn inbox(&self) -> inbox::View {
@@ -335,7 +362,10 @@ impl Center {
                 view.scroll = view.scroll.round().clamp(0.0, inbox::max_scroll(view, panel).ceil());
                 show(height, &|c| inbox::paint(view, c));
             }
-            Page::Quick(_) => show(quick::height(&self.quick), &|c| quick::paint(&self.quick, c)),
+            Page::Quick(_) => {
+                self.quick.screens = self.screens.bright();
+                show(quick::height(&self.quick), &|c| quick::paint(&self.quick, c));
+            }
         }
     }
 
@@ -356,12 +386,22 @@ impl Center {
         match input {
             Input::Blur | Input::Key { vk: 0x1B, .. } => return self.close(),
             Input::Key { vk, .. } => self.key(vk),
-            Input::Wheel { delta, .. } => match &mut self.panel {
+            Input::Wheel { id, delta } => match &mut self.panel {
                 Some(Panel { page: Page::Inbox(view), .. }) => view.scroll -= delta * WHEEL,
+                _ if id.is_some_and(is_bright) => {
+                    self.set_bright(id.unwrap_or_default(), |now| now + delta * 0.02);
+                    self.screens.let_go();
+                }
                 _ => self.change_volume(delta * 0.02),
             },
             Input::Down { id: Some(quick::SLIDER), button: Button::Left, x, .. }
             | Input::Drag { id: quick::SLIDER, x, .. } => self.slide(x),
+            Input::Down { id: Some(id), button: Button::Left, x, .. } if is_bright(id) => {
+                self.screens.let_go();
+                self.slide_bright(id, x);
+            }
+            Input::Drag { id, x, .. } if is_bright(id) => self.slide_bright(id, x),
+            Input::Dropped { .. } => self.screens.let_go(),
             Input::Click { id, button: Button::Left, .. } => self.click(id),
             Input::Hover(_) | Input::Down { .. } => {}
             _ => return,
@@ -437,6 +477,8 @@ impl Center {
                         audio.set_muted(!state.muted);
                     }
                 }
+                quick::MONITORS => self.screens.open(),
+                quick::BRING_BACK..quick::DEVICE => self.screens.bring_back((id - quick::BRING_BACK) as usize),
                 quick::DEVICE.. => {
                     let state = self.quick.audio.as_ref();
                     let device = state.and_then(|s| s.devices.get((id - quick::DEVICE) as usize));
@@ -483,6 +525,26 @@ impl Center {
         }
     }
 
+    fn slide_bright(&mut self, id: Id, x: f32) {
+        if let Some(track) = self.panel.as_ref().and_then(|p| p.surface.area(id)) {
+            self.set_bright(id, |_| Canvas::slider_value(track, x));
+        }
+    }
+
+    /// `to` gets the brightness as it is.
+    fn set_bright(&mut self, id: Id, to: impl Fn(f32) -> f32) {
+        if id == quick::BRIGHT_ALL {
+            if let Some(now) = quick::all_screens(&self.quick) {
+                self.screens.set_all(to(now));
+            }
+        } else {
+            let place = (id - quick::BRIGHT) as usize;
+            if let Some(now) = self.quick.screens.get(place).and_then(|s| s.level) {
+                self.screens.set_bright(place, to(now));
+            }
+        }
+    }
+
     fn change_volume(&mut self, by: f32) {
         if let Some(state) = &self.quick.audio {
             self.set_volume(state.volume + by);
@@ -508,6 +570,11 @@ impl Center {
         self.held = Some(volume);
         self.ctx.once(SETTLED, Duration::from_millis(400));
     }
+}
+
+/// One of the brightness sliders.
+fn is_bright(id: Id) -> bool {
+    (quick::BRIGHT_ALL..quick::BRING_BACK).contains(&id)
 }
 
 /// Top right in the space other bars leave free, and never taller than that.

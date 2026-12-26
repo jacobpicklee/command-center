@@ -22,7 +22,7 @@ on `cc-base`, `cc-net` and `windows`. That way each crate can be built, run and 
 | `cc-core` | `Module`, `Ctx`, `App`, `Surface`, `Canvas`, `Menu`, `Tip`, `TextField`, `Config`, `theme`, `shot` |
 | `cc-shell` | `taskbar::HiddenTaskbar`, `guard::Guard`, `keys::claim`, `keys::claim_switching` |
 | `cc-apps` | `Catalog` of installed apps, `icon`, `launch`, `open`, `fuzzy`, `Usage` |
-| `cc-sys` | `audio`, `media`, `network`, `bluetooth`, `disks`, `session` (lock, sleep, restart and so on) |
+| `cc-sys` | `audio`, `media`, `network`, `bluetooth`, `disks`, `monitors`, `session` (lock, sleep, restart and so on) |
 | `cc-tray` | `Tray`: other programs' notification-area icons, and clicks on them |
 | `cc-notify` | `Notifications`, `dnd` |
 | `cc-wins` | `Tracker` of taskbar windows and the order they were used in, `activate`, `minimize`, `close`, `icon` |
@@ -138,6 +138,23 @@ The top bar claims them while there is an output device, changes the volume itse
 never sees the keys, so its own display stays away. Without a device or audio service, or with Bars off, they go to
 Windows as usual. Changes from elsewhere, such as a wheel on a headset, only show on the bar.
 
+## Monitors
+
+`cc_sys::monitors` talks to the monitors themselves over DDC/CI, a slow line in the display cable, and reads and sets
+how Windows drives them. `cc-center` shows the brightness in quick settings and everything else on its page in the
+overlay. What a monitor offers comes from its own list, so each one shows other settings.
+
+- A monitor cannot say that something changed, so it is asked, and only while quick settings or the page is open. Each
+  one has a thread of its own then: an answer takes 60 ms, and the list of what it can do about 6 seconds. That list
+  never changes and is kept in `monitors.txt`.
+- While a slider moves, only the newest value is sent. A moment later the monitor is asked whether it kept it. If not,
+  it gets the value again, and in the end the slider shows what the monitor has.
+- **Changes that may leave a screen dark** are tried first: another input, turning off, another resolution, refresh
+  rate or rotation. A question appears, for the first two on another monitor. Without a "Keep" they go back after 15
+  seconds, and also when the module is unloaded. Only what was kept is written to Windows' settings.
+- A monitor that was turned off or switched away on purpose has "Bring it back" in both places, for as long as the
+  program runs.
+
 ## Games
 
 A game is one file in `cc-play` that says how to sign in, which files there are and how to start it. Everything else is
@@ -190,7 +207,8 @@ The pieces behind this, all in `cc-shell`:
 - **Taskbar.** The original state goes to `taskbar.state` before anything changes. Then the taskbar is set to hide
   itself, which frees its space on the screen, and its windows are hidden. Explorer shows them again after it
   restarts, and for every window that opens or closes on the main monitor. An event hook hides them again. If something
-  shows them much more often than that, the program gives the taskbar back rather than fight over it for ever.
+  shows them much more often than that, the program gives the taskbar back rather than fight over it for ever. For
+  some seconds after displays changed, more is allowed, as Explorer then shows them several times.
 - **Guard.** The same exe, started with `--guard`, waiting on the program's process handle. Every 5 seconds it checks
   that the UI thread answers; four misses in a row count as a hang. It has no COM and no drawing, and takes about 2
   MB.
@@ -238,4 +256,8 @@ The order in `main.rs` matters. Crash handlers come first, then the guard, then 
 - **Store apps** live in windows of `ApplicationFrameHost.exe`. `cc-wins` finds the real process and app id.
 - **WinHTTP's timeouts** are up to 4 seconds late, and a server that sends one header now and then blocks a call for
   ever. `cc-net` uses its asynchronous mode and waits by itself.
+- **Monitors and wrong answers.** Some repeat their answer to the previous question when they do not know one. So
+  `cc-sys` believes a choice only if the monitor lists that value and the answer differs from the one before. Only the
+  low byte of an answer about the input means anything. While a monitor changes its preset or mode, it says yes to
+  other settings and forgets them.
 - **Asking other programs' windows** must never wait for them. Use `SendMessageTimeoutW`: the program may hang.

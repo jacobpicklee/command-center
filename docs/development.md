@@ -101,6 +101,7 @@ In `%LOCALAPPDATA%\command-center`:
 | `usage.txt` | How often each app was opened, for ranking |
 | `taskbar.state` | The taskbar's original state. Exists only while it is hidden |
 | `guard.restart` | When the guard last restarted the program |
+| `monitors.txt` | What each monitor says it can do, as asking takes seconds |
 | `soloist-volume.txt` | The volume to start Soloist with |
 | `games\<game>.json` | SHA-1, size and time of each file of a game, so that a check reads only what changed |
 

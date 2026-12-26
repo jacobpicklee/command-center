@@ -7,6 +7,7 @@ pub mod audio;
 pub mod bluetooth;
 pub mod disks;
 pub mod media;
+pub mod monitors;
 pub mod network;
 pub mod session;
 mod shared;

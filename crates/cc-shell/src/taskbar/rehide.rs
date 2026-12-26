@@ -6,7 +6,7 @@
 
 /// Each occasion costs this much; time pays it back at the same rate.
 const COST_MS: u64 = 3_000;
-/// What one costs while Explorer is still switching to auto-hide, which takes it several tries.
+/// What one costs while Explorer is still busy with auto-hide or other displays, which takes it several tries.
 const COST_SETTLING_MS: u64 = 1_000;
 /// About ten quick ones before slowing down, thirty while settling.
 const LIMIT_MS: u64 = 30_000;
@@ -35,7 +35,7 @@ pub struct Policy {
 
 impl Policy {
     /// The taskbar `bar` was found visible at `now` (milliseconds on any steady clock). `settling` is for the
-    /// first seconds after we asked for auto-hide.
+    /// first seconds after we asked for auto-hide or displays changed.
     pub fn shown(&mut self, bar: isize, now: u64, settling: bool) -> Answer {
         let cost = if self.is_new_occasion(bar, now) { if settling { COST_SETTLING_MS } else { COST_MS } } else { 0 };
         self.debt = self.debt.saturating_sub(now.saturating_sub(self.last)) + cost;

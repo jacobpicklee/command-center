@@ -50,6 +50,7 @@ Close the program first (`command-center --quit`). Two copies would fight over t
 | `cc-tray tray`, `icon`, `app_bar` | Receiving icons, a program with test icons, reserving screen space |
 | `cc-notify notify` | The notification list, do not disturb |
 | `cc-sys sys`, `player` | Every system service, media buttons against a test player |
+| `cc-sys monitors` | What each monitor offers and how fast it answers. Only reads. With `--cycles 40`, leaks |
 | `cc-apps apps` | The app catalog, icons, matching |
 | `cc-wins wins` | The window list, read only |
 | `cc-music live` | What is playing, the player, memory. With `test`, against a media session of its own |
@@ -133,7 +134,7 @@ The small process is the guard. Always measure a release build.
 | Search open with results | 30 MB | 45 MB |
 | Guard | 2 MB | 3 MB |
 
-A build with `crash-test` can also wear the program out. It opens and closes panels 280 times in all (`open`), or
+A build with `crash-test` can also wear the program out. It opens and closes panels 320 times in all (`open`), or
 turns modules off and on 100 times in all (`toggle`). After about a minute it quits by itself:
 
 ```powershell
