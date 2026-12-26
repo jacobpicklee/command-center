@@ -1,7 +1,8 @@
 //! Takes real screenshots on a temporary config, into a folder of its own that it deletes. Holds the desktop lock.
 //!
 //! `live` freezes the screen 40 times and drags over an area of a window of its own, takes every monitor and that
-//! window 10 times each, and compares the area with what the window shows. The pointer moves by itself for about
+//! window 10 times each, and compares the area with what the window shows. The last areas reach to each of the other
+//! monitors, so their sizes show whether places on those are right. The pointer moves by itself for about
 //! half a minute; the test ends when somebody else moves it. The clipboard stays as it is.
 //!
 //! `live hand [seconds]` only waits for the shortcuts, with the real folder and clipboard.
@@ -129,7 +130,7 @@ impl Driver {
         let mut wait = EVERY;
         if self.round < REGIONS {
             // Every fourth is cancelled with the right button.
-            let cancelled = self.round % 4 == 3;
+            let cancelled = self.round % 4 == 3 && self.round + 4 < REGIONS;
             match self.step {
                 0 => {
                     self.go(AREA.x, AREA.y);
@@ -138,7 +139,10 @@ impl Driver {
                 }
                 1 => click(MOUSEEVENTF_LEFTDOWN),
                 2 => self.go(AREA.x + 150, AREA.y + 200),
-                3 => self.go(AREA.right() - 1, AREA.bottom() - 1),
+                3 => {
+                    let to = self.end_of_drag();
+                    self.go(to.0, to.1);
+                }
                 4 if cancelled => click(MOUSEEVENTF_RIGHTDOWN),
                 5 if cancelled => click(MOUSEEVENTF_RIGHTUP),
                 4 => {
@@ -163,6 +167,20 @@ impl Driver {
         }
         self.step += 1;
         self.ctx.once(STEP, wait);
+    }
+
+    /// The far corner of the test area, or in the last rounds the middle of another monitor.
+    fn end_of_drag(&self) -> (i32, i32) {
+        let others: Vec<_> = cc_core::monitors().into_iter().filter(|m| !m.primary).collect();
+        match others.get(REGIONS.wrapping_sub(self.round + 1)) {
+            Some(m) => {
+                let to = (m.rect.x + m.rect.w / 2, m.rect.y + m.rect.h / 2);
+                let (w, h) = ((to.0 - AREA.x).abs() + 1, (to.1 - AREA.y).abs() + 1);
+                println!("across monitors, scale {}: expected {w} x {h}", m.scale);
+                to
+            }
+            None => (AREA.right() - 1, AREA.bottom() - 1),
+        }
     }
 
     fn next(&mut self) {
@@ -225,6 +243,10 @@ fn check(folder: &Path) -> std::io::Result<()> {
     let mut files: Vec<PathBuf> = std::fs::read_dir(folder)?.flatten().map(|f| f.path()).collect();
     files.sort();
     println!("files: {}", files.len());
+    let mut sizes: Vec<_> = files.iter().filter_map(|f| png_size(f)).collect();
+    sizes.sort();
+    sizes.dedup();
+    println!("sizes: {sizes:?}");
     match files.first().and_then(|f| Image::from_file(f, 10_000).ok()) {
         Some(image) => {
             let first = image.bgra.first_chunk::<4>().copied().unwrap_or_default();
@@ -235,6 +257,13 @@ fn check(folder: &Path) -> std::io::Result<()> {
         None => println!("the first file cannot be read"),
     }
     Ok(())
+}
+
+/// From the header.
+fn png_size(file: &Path) -> Option<(u32, u32)> {
+    let bytes = std::fs::read(file).ok()?;
+    let number = |at: usize| Some(u32::from_be_bytes(bytes.get(at..at + 4)?.try_into().ok()?));
+    Some((number(16)?, number(20)?))
 }
 
 /// The desktop lock, given back on every way out.
