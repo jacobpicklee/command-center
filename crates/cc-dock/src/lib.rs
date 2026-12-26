@@ -25,8 +25,11 @@ use view::{HEIGHT, ICON, Item, View};
 /// Timer ids.
 const TIP: u32 = 1;
 const SHOW: u32 = 2;
+const CHECK: u32 = 3;
 /// The apps are usually known before this. Until then most of the dock would be in the wrong place.
 const SHOW_ANYWAY: Duration = Duration::from_secs(2);
+/// Explorer is done moving its taskbars by then.
+const CHECK_AFTER: Duration = Duration::from_secs(3);
 const TIP_AFTER: Duration = Duration::from_millis(500);
 /// How long a click counts as done before Windows confirms it.
 const SETTLE: Duration = Duration::from_millis(500);
@@ -190,6 +193,7 @@ impl Module for Dock {
             Event::Surface(id, input) => self.input(id, input),
             Event::Timer(TIP) => self.show_tip(),
             Event::Timer(SHOW) => self.show(),
+            Event::Timer(CHECK) => self.check_place(),
             Event::Timer(_) => {}
             Event::System(System::ConfigChanged) => self.refresh(),
             Event::System(System::DisplayChanged | System::Resumed) => {
@@ -200,6 +204,7 @@ impl Module for Dock {
                 self.refresh();
                 let settled = self.settled;
                 self.take_place(|_| settled);
+                self.ctx.once(CHECK, CHECK_AFTER);
             }
             // `cc-shell` hides the new taskbar, and our surfaces reserve their space again by themselves.
             // Look once more when Explorer is done.
@@ -234,6 +239,7 @@ impl Dock {
             Msg::AllFree => {
                 self.settled = true;
                 self.take_place(|_| true);
+                self.ctx.once(CHECK, CHECK_AFTER);
             }
             Msg::Nothing => {}
         }
@@ -297,6 +303,24 @@ impl Dock {
                 bar.surface.reserve(Edge::Bottom);
             }
             bar.placed = true;
+        }
+        self.draw();
+    }
+
+    /// Asks again for bars that Explorer did not let down to the edge. Only a new registration finds out
+    /// whether something really is there.
+    fn check_place(&mut self) {
+        if !(self.taskbar.gives_space() && self.taskbar.is_hidden()) {
+            return;
+        }
+        let now = monitors();
+        for bar in self.bars.iter_mut().filter(|b| b.placed) {
+            let m = &bar.monitor;
+            // One pixel less is fine: `reserve` takes that much next to a gap.
+            let lowest = m.rect.bottom() - px(HEIGHT, m) - 1;
+            if now.iter().any(|n| n.rect == m.rect && n.work.bottom() < lowest) {
+                bar.surface.reserve(Edge::Bottom);
+            }
         }
         self.draw();
     }

@@ -43,6 +43,30 @@ pub enum Edge {
     Bottom,
 }
 
+impl Edge {
+    /// The part of `rc` along this edge.
+    fn strip(self, rc: RECT, height: i32) -> RECT {
+        match self {
+            Edge::Top => RECT { bottom: rc.top + height, ..rc },
+            Edge::Bottom => RECT { top: rc.bottom - height, ..rc },
+        }
+    }
+
+    /// How far `inner` stays away from this edge of `outer`.
+    fn gap(self, outer: RECT, inner: RECT) -> i32 {
+        match self {
+            Edge::Top => inner.top - outer.top,
+            Edge::Bottom => outer.bottom - inner.bottom,
+        }
+    }
+}
+
+/// What to reserve next to a gap, so that both together keep `height` free. Explorer frees the gap as well if
+/// we reserve nothing.
+fn missing(height: i32, gap: i32) -> i32 {
+    (height - gap).max(1)
+}
+
 /// Dropping it closes the window and gives reserved screen space back.
 pub struct Surface {
     hwnd: HWND,
@@ -68,6 +92,8 @@ struct Shared {
     /// The edge we keep free, how much of it, and where Explorer put us.
     reserved: Cell<Option<(Edge, i32)>>,
     moved_to: Cell<Option<i32>>,
+    /// How far Explorer pushes us away from the edge although nothing is there.
+    ignored: Cell<i32>,
     lowered: Cell<bool>,
 }
 
@@ -87,6 +113,7 @@ impl Surface {
             pointer: Cell::new(None),
             reserved: Cell::new(None),
             moved_to: Cell::new(None),
+            ignored: Cell::new(0),
             lowered: Cell::new(false),
         });
         let mut style = WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST;
@@ -285,25 +312,36 @@ impl Shared {
             let mut data = appbar(hwnd);
             if register {
                 SHAppBarMessage(ABM_REMOVE, &mut data);
-                SHAppBarMessage(ABM_NEW, &mut data);
             }
+            // Right after the removal, this has only what others take.
             let mut monitor = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
             let _ = GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut monitor);
-            let fit = |rc: &mut RECT| match edge {
-                Edge::Top => rc.bottom = rc.top + height,
-                Edge::Bottom => rc.top = rc.bottom - height,
-            };
+            if register {
+                SHAppBarMessage(ABM_NEW, &mut data);
+            }
             data.uEdge = if edge == Edge::Top { ABE_TOP } else { ABE_BOTTOM };
-            data.rc = monitor.rcMonitor;
-            fit(&mut data.rc);
+            let at_edge = edge.strip(monitor.rcMonitor, height);
+            data.rc = at_edge;
             SHAppBarMessage(ABM_QUERYPOS, &mut data);
-            fit(&mut data.rc);
+            let pushed = edge.gap(monitor.rcMonitor, data.rc);
+            if register {
+                // Explorer can go on pushing bars away from where a taskbar was, long after giving that space back.
+                let nobody = edge.gap(monitor.rcMonitor, monitor.rcWork) == 0;
+                self.ignored.set(if nobody { pushed } else { 0 });
+                if nobody && pushed != 0 {
+                    log!("Explorer keeps a bar {pushed} px away from an empty edge, going there anyway");
+                }
+            }
+            let ignore = pushed != 0 && pushed == self.ignored.get();
+            // It refuses a place at the edge, so then we reserve only what is missing next to its gap.
+            data.rc = edge.strip(data.rc, if ignore { missing(height, pushed) } else { height });
             SHAppBarMessage(ABM_SETPOS, &mut data);
+            let top = if ignore { at_edge.top } else { data.rc.top };
             let mut now = RECT::default();
-            if GetWindowRect(hwnd, &mut now).is_ok() && now.top != data.rc.top {
-                self.moved_to.set(Some(data.rc.top));
+            if GetWindowRect(hwnd, &mut now).is_ok() && now.top != top {
+                self.moved_to.set(Some(top));
                 let flags = SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE;
-                let _ = SetWindowPos(hwnd, None, now.left, data.rc.top, 0, 0, flags);
+                let _ = SetWindowPos(hwnd, None, now.left, top, 0, 0, flags);
             }
         }
     }
@@ -482,4 +520,28 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         }
     }
     unsafe { DefWindowProcW(hwnd, msg, wp, lp) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MONITOR: RECT = RECT { left: 2560, top: -81, right: 3640, bottom: 1839 };
+
+    #[test]
+    fn strips_and_gaps_are_at_their_edge() {
+        let (top, bottom) = (Edge::Top.strip(MONITOR, 46), Edge::Bottom.strip(MONITOR, 48));
+        assert_eq!((top.top, top.bottom), (-81, -35));
+        assert_eq!((bottom.top, bottom.bottom), (1791, 1839));
+        assert_eq!((Edge::Top.gap(MONITOR, top), Edge::Bottom.gap(MONITOR, bottom)), (0, 0));
+        let pushed = RECT { top: -31, bottom: 1791, ..MONITOR };
+        assert_eq!((Edge::Top.gap(MONITOR, pushed), Edge::Bottom.gap(MONITOR, pushed)), (50, 48));
+    }
+
+    #[test]
+    fn a_gap_and_the_rest_make_up_the_bar() {
+        assert_eq!(missing(48, 30), 18);
+        assert_eq!(missing(48, 48), 1);
+        assert_eq!(missing(48, 60), 1);
+    }
 }

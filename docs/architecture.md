@@ -144,6 +144,10 @@ The order in `main.rs` matters. Crash handlers come first, then the guard, then 
   that is where tray icons are sent. Check the owning process whenever you look for the taskbar.
 - **Our own `SHAppBarMessage` calls** reach that window first, with a plain pointer where Explorer expects shared
   memory. `cc-tray/src/app_bar.rs` translates them. Passing the pointer on crashes Explorer.
+- **A gap where a taskbar was.** Explorer can go on pushing bars away from an edge after its taskbar gave the space
+  back, and `ABM_SETPOS` insists on it too. The work area tells the truth once our own bar is unregistered. If the
+  edge is empty, `Surface::reserve` puts the bar there anyway and reserves only what is missing next to the gap, at
+  least one pixel. The dock checks its place once more 3 seconds after the taskbars are gone or a display changed.
 - **Fullscreen programs.** Explorer's notice for bars, `ABN_FULLSCREENAPP`, comes at some times and not at others.
   `cc-core/src/fullscreen.rs` looks at the windows instead, whenever a shell hook message says that something changed.
   Windows also sends those messages, with the undocumented codes 53 and 54, when a window starts or stops covering its
