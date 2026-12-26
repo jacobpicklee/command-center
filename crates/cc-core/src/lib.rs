@@ -30,6 +30,7 @@ pub use canvas::{Bitmap, Canvas, Dib, Style, Weight, measure, paragraph_height};
 pub use cc_base::{Callback, Image, log};
 pub use config::{Config, GameAccount, GameGroup, Games, Hotkeys, Modules, Music};
 pub use field::{TextField, copy_text};
+pub use fullscreen::fullscreen_in_front;
 pub use geometry::{PxRect, Rect};
 pub use hotkey::Hotkey;
 pub use menu::{Item, Menu, Outcome, popup_rect};

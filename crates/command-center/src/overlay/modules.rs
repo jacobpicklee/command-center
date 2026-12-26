@@ -5,7 +5,7 @@ use cc_core::theme::RED;
 use cc_core::{Canvas, Id, Rect, State};
 
 /// Lower than elsewhere, so that every module fits even if all of them failed.
-pub const HEIGHT: f32 = 40.0;
+pub const HEIGHT: f32 = 36.0;
 /// More room for the reason.
 pub const FAILED: f32 = 14.0;
 

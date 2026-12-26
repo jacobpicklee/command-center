@@ -1,22 +1,26 @@
 use super::*;
 use std::collections::BTreeSet;
 
+mod switching;
+
 const A: u32 = 0x41;
 const N: u32 = 0x4E;
 const V: u32 = 0x56;
 const MUTE: u32 = 0xAD;
 const SOFTER: u32 = 0xAE;
 const LOUDER: u32 = 0xAF;
+const TAB: u32 = 0x09;
 const E: u32 = 0x45;
 const CTRL: u32 = 0xA2;
 const SHIFT: u32 = 0xA0;
+const ALT: u32 = 0xA4;
 
 fn all() -> Claimed {
-    Claimed::of(&Combo::ALL)
+    Claimed(Claimed::of(&Combo::ALL).0 | Claimed::SWITCHING.0)
 }
 
 /// A keyboard, our hook, and the part of Windows behind it.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Pc {
     state: State,
     claimed: Claimed,
@@ -29,13 +33,30 @@ struct Pc {
     /// Combos Windows acted on itself, `None` for stock Start.
     stock: Vec<Option<u32>>,
     lone_win: bool,
+    /// What was reported about Alt+Tab.
+    switches: Vec<Switch>,
+    /// Alt went down with nothing after it, and how often a menu opened because of that.
+    lone_alt: bool,
+    menus: u32,
 }
 
 impl Pc {
     fn new(claimed: Claimed) -> Pc {
         let (fingers, windows) = (BTreeSet::new(), BTreeSet::new());
         let state = State::new();
-        Pc { state, claimed, now: 0, fingers, windows, fired: vec![], stock: vec![], lone_win: false }
+        Pc {
+            state,
+            claimed,
+            now: 0,
+            fingers,
+            windows,
+            fired: vec![],
+            stock: vec![],
+            lone_win: false,
+            switches: vec![],
+            lone_alt: false,
+            menus: 0,
+        }
     }
 
     fn key(&mut self, vk: u32, down: bool) {
@@ -46,14 +67,24 @@ impl Pc {
             self.fingers.remove(&vk)
         };
         let has = |k: &u32| self.windows.contains(k);
-        let held = Held { win: has(&LWIN) || has(&RWIN), other: has(&CTRL) || has(&SHIFT), same: has(&vk) };
-        let action = self.state.key(&Event { vk, down, time: self.now, held }, self.claimed);
+        let held = Held {
+            win: has(&LWIN) || has(&RWIN),
+            alt: has(&ALT),
+            ctrl: has(&CTRL),
+            shift: has(&SHIFT),
+            same: has(&vk),
+        };
+        let action = self.state.key(&Event { vk, scan: 0, down, time: self.now, held }, self.claimed);
         if let Some(combo) = action.fire {
             self.fired.push(combo);
             self.lone_win = false; // the 0xE8 key
         }
-        if matches!(vk, LWIN | RWIN) {
-            assert!(!action.swallow, "a Win event was swallowed");
+        self.switches.extend(action.switch);
+        if action.mask {
+            self.lone_alt = false;
+        }
+        if matches!(vk, LWIN | RWIN | ALT | CTRL | SHIFT) {
+            assert!(!action.swallow, "a modifier was swallowed");
         }
         if !action.swallow {
             self.arrive(vk, down);
@@ -71,6 +102,15 @@ impl Pc {
             self.lone_win = false;
             if win && down {
                 self.stock.push(Some(vk));
+            }
+        }
+        if vk == ALT {
+            self.menus += (!down && self.lone_alt) as u32;
+            self.lone_alt = down && (self.lone_alt || !self.windows.contains(&ALT));
+        } else {
+            self.lone_alt = false;
+            if vk == TAB && down && !win && self.windows.contains(&ALT) {
+                self.stock.push(Some(TAB));
             }
         }
         if down {

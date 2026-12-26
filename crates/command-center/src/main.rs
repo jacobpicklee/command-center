@@ -80,6 +80,13 @@ static MODULES: &[ModuleDef] = &[
         listed: true,
         parts: &[Part { name: "clipboard", load: cc_clipboard::load }],
     },
+    ModuleDef {
+        id: "switcher",
+        name: "Switcher",
+        about: "open windows, on Alt+Tab",
+        listed: true,
+        parts: &[Part { name: "switcher", load: cc_switcher::load }],
+    },
     #[cfg(feature = "crash-test")]
     ModuleDef {
         id: "crash-test",

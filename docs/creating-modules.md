@@ -292,7 +292,7 @@ pub struct Modules {
 }
 
 // In Default: whether it is on for somebody who has never chosen.
-Modules { bars: true, /* ... */ clipboard: true, space: true }
+Modules { bars: true, /* ... */ clipboard: true, switcher: true, space: true }
 
 // In get:
 "space" => self.space,
@@ -340,7 +340,9 @@ shows them as pages.
 
 Inputs are `Hover`, `Down`, `Click`, `Drag`, `Wheel`, `Key`, `Char` and `Blur`. Positions are logical pixels from the
 top left of the surface. After `surface.follow_pointer()` there are also `Move` and `Up`, for dragging over the whole
-surface, and no `Hover`, `Click` or `Drag`.
+surface, and no `Hover`, `Click` or `Drag`. After
+`surface.await_pointer()` a resting mouse points at nothing until it moves, for surfaces that open below it by
+themselves.
 
 ### Ctx
 

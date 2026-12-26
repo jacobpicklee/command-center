@@ -10,6 +10,7 @@ whenever it is closed or something breaks.
 |---|---|
 | Ctrl+\` | The overlay: modules, settings, music and games |
 | Ctrl+Tab | Search |
+| Alt+Tab | The open windows, with live previews |
 | Win | Start menu |
 | Win+N | Notifications and calendar |
 | Win+A | Volume, output device, Bluetooth, do not disturb |
@@ -34,6 +35,7 @@ Each one loads and unloads on its own from the overlay. With a module off, Windo
 | **Games** | Updates and starts games, with one account or several at once |
 | **Screenshots** | Copies pictures of the screen and saves them in your Screenshots folder |
 | **Clipboard** | Finds what you copied earlier and pastes it |
+| **Switcher** | Switches between open windows with Alt+Tab |
 
 Good to know:
 
@@ -48,6 +50,9 @@ Good to know:
   borderless works.
 - **Clipboard:** type to search, Enter pastes, Delete removes. It shows Windows' own history, so nothing is stored
   twice. Turn the history on under Settings > System > Clipboard.
+- **Alt+Tab:** a quick press goes straight to the previous window. While Alt is held, Tab, Shift+Tab, the arrows or the
+  mouse select a window, and letting go of Alt opens it. Type to search, press 1 to 9 to jump to a window, Delete to
+  close one, Esc to cancel. In fullscreen programs and admin windows you get Windows' own Alt+Tab.
 
 ### Spotify
 

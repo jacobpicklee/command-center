@@ -8,15 +8,16 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 
 pub const MARK: usize = 0x6363_4B59;
 
-/// Not assigned to any key. Windows still counts it as "something was pressed with Win".
+/// Not assigned to any key. Windows still counts it as "something was pressed with it".
 const HARMLESS: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
 
 type Key = (VIRTUAL_KEY, bool);
 
 const PASTE: &[Key] = &[(VK_CONTROL, true), (VK_V, true), (VK_V, false), (VK_CONTROL, false)];
 
-/// Keeps stock Start closed when the held Win key is released. Returns whether it worked.
-pub fn mask_win() -> bool {
+/// Keeps Windows from seeing the held modifier as pressed on its own, which would open Start or a menu when it is
+/// released. Returns whether it worked.
+pub fn mask() -> bool {
     send(&[(HARMLESS, true), (HARMLESS, false)])
 }
 

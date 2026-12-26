@@ -50,6 +50,47 @@ impl Image {
             }
         }
     }
+
+    /// At most `px` on the longer side, and never enlarged. Averages, which looks better than letting Direct2D skip
+    /// pixels, and keeps only what is shown.
+    pub fn shrink(self, px: u32) -> Image {
+        let longest = self.w.max(self.h);
+        if longest <= px || px == 0 || self.bgra.len() != (self.w * self.h * 4) as usize {
+            return self;
+        }
+        let scale = longest as f32 / px as f32;
+        let size = |side: u32| ((side as f32 / scale).round() as u32).max(1);
+        let (w, h) = (size(self.w), size(self.h));
+        let across: Vec<_> = (0..w).map(|x| cover(x, w, self.w)).collect();
+        let mut bgra = Vec::with_capacity((w * h * 4) as usize);
+        for y in 0..h {
+            let down = cover(y, h, self.h);
+            for columns in &across {
+                let (mut sum, mut total) = ([0.0f32; 4], 0.0);
+                for &(sy, wy) in &down {
+                    for &(sx, wx) in columns {
+                        let at = ((sy * self.w + sx) * 4) as usize;
+                        for (s, v) in sum.iter_mut().zip(&self.bgra[at..at + 4]) {
+                            *s += *v as f32 * wx * wy;
+                        }
+                        total += wx * wy;
+                    }
+                }
+                bgra.extend(sum.map(|s| (s / total).round() as u8));
+            }
+        }
+        Image { w, h, bgra }
+    }
+}
+
+/// The source pixels under pixel `i` of `n`, and how much of each.
+fn cover(i: u32, n: u32, from: u32) -> Vec<(u32, f32)> {
+    let scale = from as f32 / n as f32;
+    let (start, end) = (i as f32 * scale, ((i + 1) as f32 * scale).min(from as f32));
+    (start as u32..(end.ceil() as u32).min(from))
+        .map(|p| (p, end.min(p as f32 + 1.0) - start.max(p as f32)))
+        .filter(|(_, weight)| *weight > 0.0)
+        .collect()
 }
 
 struct Owned(HBITMAP);
@@ -123,6 +164,20 @@ mod tests {
             assert!(image.bgra.as_chunks::<4>().0.iter().any(|p| p[3] == 255), "some opaque pixels");
             assert!(image.bgra.as_chunks::<4>().0.iter().all(|p| p[..3].iter().all(|&c| c <= p[3])), "premultiplied");
         }
+    }
+
+    #[test]
+    fn shrinking_averages_and_keeps_the_shape() {
+        let image = |w: u32, h: u32, f: fn(u32) -> u8| Image { w, h, bgra: (0..w * h * 4).map(|i| f(i / 4)).collect() };
+        let half = image(4, 4, |p| if p % 2 == 0 { 200 } else { 100 }).shrink(2);
+        assert_eq!((half.w, half.h), (2, 2));
+        assert!(half.bgra.iter().all(|&v| v == 150), "{:?}", half.bgra);
+        let odd = image(32, 32, |_| 77).shrink(24);
+        assert_eq!((odd.w, odd.h, odd.bgra.len()), (24, 24, 24 * 24 * 4));
+        assert!(odd.bgra.iter().all(|&v| v == 77));
+        let wide = image(256, 100, |_| 255).shrink(24);
+        assert_eq!((wide.w, wide.h), (24, 9));
+        assert_eq!(image(16, 16, |_| 1).shrink(24).w, 16, "never enlarged");
     }
 
     #[test]

@@ -101,6 +101,8 @@ struct Shared {
     restart_message: Cell<u32>,
     hooks: RefCell<Vec<isize>>,
     on_change: Callback<()>,
+    /// Last used window first. Those that were never in front are missing.
+    recent: RefCell<Vec<isize>>,
     pending: RefCell<Pending>,
     model: RefCell<Model>,
     scheduled: Cell<bool>,
@@ -122,6 +124,7 @@ impl Tracker {
             restart_message: Cell::new(0),
             hooks: RefCell::default(),
             on_change,
+            recent: RefCell::default(),
             pending: RefCell::default(),
             model: RefCell::default(),
             scheduled: Cell::new(false),
@@ -133,6 +136,9 @@ impl Tracker {
         tracker.listen()?;
         tracker.shared.pending.borrow_mut().rescan = true;
         tracker.shared.update();
+        // At first Windows lists them from front to back.
+        let listed = tracker.windows().iter().map(|w| w.hwnd).collect();
+        tracker.shared.recent.replace(listed);
         Ok(tracker)
     }
 
@@ -177,6 +183,21 @@ impl Tracker {
     pub fn active(&self) -> Option<isize> {
         self.shared.model.borrow().active
     }
+
+    /// The taskbar windows, last used first.
+    pub fn recent(&self) -> Vec<Win> {
+        self.shared.used(unsafe { GetForegroundWindow() });
+        let mut windows = self.windows();
+        let recent = self.shared.recent.borrow();
+        windows.sort_by_key(|w| recent.iter().position(|&r| r == w.hwnd).unwrap_or(usize::MAX));
+        windows
+    }
+
+    /// The listed window that has the focus right now. `None` for the desktop and for windows of our own.
+    pub fn in_front(&self) -> Option<isize> {
+        let front = window::behind_ghost(unsafe { GetForegroundWindow() });
+        foreground_entry(&self.shared.model.borrow().entries, front, None)
+    }
 }
 
 impl Drop for Tracker {
@@ -203,6 +224,14 @@ impl Drop for Tracker {
                 }
             }
         }
+    }
+}
+
+/// Moves `window` to the start.
+fn promote(recent: &mut Vec<isize>, window: isize) {
+    if recent.first() != Some(&window) {
+        recent.retain(|&r| r != window);
+        recent.insert(0, window);
     }
 }
 
@@ -244,6 +273,10 @@ impl Shared {
     }
 
     fn win_event(&self, event: u32, h: HWND) {
+        if event == EVENT_SYSTEM_FOREGROUND {
+            // Not later, because the next one may come first.
+            self.used(h);
+        }
         // News about a stand-in is news about the hung window.
         let key = window::behind_ghost(h).0 as isize;
         let known = self.model.borrow().entries.iter().any(|e| e.hwnd == key);
@@ -256,6 +289,15 @@ impl Shared {
         if wanted {
             self.pending.borrow_mut().touch(key);
             self.schedule();
+        }
+    }
+
+    /// This window came to the front.
+    fn used(&self, h: HWND) {
+        // Finds nothing while `update` works on the entries, which does the same at its end.
+        let listed = foreground_entry(&self.model.borrow().entries, window::behind_ghost(h), None);
+        if let Some(window) = listed {
+            promote(&mut self.recent.borrow_mut(), window);
         }
     }
 
@@ -302,6 +344,11 @@ impl Shared {
             *model = Model { entries, foreground, active, snapshot };
             changed
         };
+        {
+            let model = self.model.borrow();
+            self.recent.borrow_mut().retain(|r| model.entries.iter().any(|e| e.hwnd == *r));
+        }
+        self.used(front);
 
         self.last_run.set(Some(Instant::now()));
         self.busy.set(false);
@@ -497,6 +544,17 @@ mod tests {
         assert_eq!(delay(Some(ms(30))), ms(70));
         assert_eq!(delay(Some(ms(95))), ms(10));
         assert_eq!(delay(Some(ms(5000))), ms(10));
+    }
+
+    #[test]
+    fn the_last_used_window_is_first() {
+        let mut recent = vec![1, 2, 3];
+        for (window, after) in [(3, [3, 1, 2]), (3, [3, 1, 2]), (1, [1, 3, 2])] {
+            promote(&mut recent, window);
+            assert_eq!(recent, after);
+        }
+        promote(&mut recent, 4);
+        assert_eq!(recent, [4, 1, 3, 2]);
     }
 
     #[test]

@@ -171,6 +171,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "cc-switcher"
+version = "0.1.0"
+dependencies = [
+ "cc-apps",
+ "cc-core",
+ "cc-shell",
+ "cc-wins",
+ "windows",
+]
+
+[[package]]
 name = "cc-sys"
 version = "0.1.0"
 dependencies = [
@@ -230,6 +241,7 @@ dependencies = [
  "cc-screenshots",
  "cc-shell",
  "cc-start",
+ "cc-switcher",
  "cc-topbar",
  "windows",
  "winresource",

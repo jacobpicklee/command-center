@@ -24,6 +24,7 @@ cc-screenshots.workspace = true
 cc-clipboard.workspace = true
 cc-shell.workspace = true
 cc-start.workspace = true
+cc-switcher.workspace = true
 cc-topbar.workspace = true
 windows = { workspace = true, features = [
     "Win32_Foundation",

@@ -5,9 +5,9 @@
 ```
 command-center                 the exe: module list, overlay, arguments
   ├─ cc-topbar  cc-dock  cc-launcher  cc-start  cc-center  cc-music  cc-games
-  │  cc-screenshots  cc-clipboard                     modules: UI
+  │  cc-screenshots  cc-clipboard  cc-switcher        modules: UI
   │    └─ cc-core              module system, windows, drawing, config
-  ├─ cc-shell                  taskbar, guard process, Win key
+  ├─ cc-shell                  taskbar, guard process, Win key, Alt+Tab
   └─ cc-apps  cc-sys  cc-tray  cc-notify  cc-wins  cc-soloist  cc-play            services: no UI
        ├─ cc-net               HTTPS
        └─ cc-base              small shared types, log
@@ -20,12 +20,12 @@ on `cc-base`, `cc-net` and `windows`. That way each crate can be built, run and 
 |---|---|
 | `cc-base` | `Image`, `Callback<T>`, `log!`, `no_panic`, `keep_mta`, wide strings, data and config folders |
 | `cc-core` | `Module`, `Ctx`, `App`, `Surface`, `Canvas`, `Menu`, `Tip`, `TextField`, `Config`, `theme`, `shot` |
-| `cc-shell` | `taskbar::HiddenTaskbar`, `guard::Guard`, `keys::claim` |
+| `cc-shell` | `taskbar::HiddenTaskbar`, `guard::Guard`, `keys::claim`, `keys::claim_switching` |
 | `cc-apps` | `Catalog` of installed apps, `icon`, `launch`, `open`, `fuzzy`, `Usage` |
 | `cc-sys` | `audio`, `media`, `network`, `bluetooth`, `disks`, `session` (lock, sleep, restart and so on) |
 | `cc-tray` | `Tray`: other programs' notification-area icons, and clicks on them |
 | `cc-notify` | `Notifications`, `dnd` |
-| `cc-wins` | `Tracker` of taskbar windows, `activate`, `minimize`, `close`, `icon` |
+| `cc-wins` | `Tracker` of taskbar windows and the order they were used in, `activate`, `minimize`, `close`, `icon` |
 | `cc-net` | `Client`: `get`, `post`, `size` and `download` over HTTPS |
 | `cc-soloist` | `Soloist`: plays Spotify on this PC |
 | `cc-play` | `Game` and everything games share: accounts, `check`, `update`, `start` |
@@ -108,6 +108,27 @@ With the history turned off, Win+V goes to Windows.
 Pasting makes the entry the current one, waits until Enter is up, closes the panel, and presses Ctrl+V only once the
 program from before is in front again. If it does not come back, the entry just stays on the clipboard.
 
+## Switcher
+
+`cc-switcher` shows the open windows while Alt is held. A session lasts from Alt+Tab until Alt goes up. The panel comes
+after 150 ms, so a quick Alt+Tab switches without one.
+
+The panel never takes the keyboard. The hook in `cc-shell` sends the module every key of a session and keeps it from the
+program in front, so the focus moves only once, to the chosen window. `keys/switching.rs` decides which key belongs to
+whom, as a pure function. Three rules keep keys from sticking:
+
+- Alt, Shift, Ctrl and Win always reach Windows, so it knows which of them are down.
+- The release of any other key is swallowed only if its press was.
+- While a session runs, a timer looks ten times a second whether Alt is still down. The lock screen and admin windows
+  hide its release from the hook. The session is then cancelled, and nothing is switched.
+
+Alt+Tab is left to Windows while a fullscreen program or an admin window is in front, while the UI thread hangs, and
+while the module is off. Once Windows has it, Windows keeps it until Alt goes up.
+
+The previews are DWM thumbnails: Windows draws the live windows itself on top of the panel. They take next to no memory
+of ours and need no picture of the screen, but nothing of ours can be drawn over them. A minimized window keeps the
+preview it had when it was last open. One that was never open since it started shows its icon.
+
 ## Volume keys
 
 The top bar claims them while there is an output device, changes the volume itself and shows it for a moment. Windows
@@ -159,9 +180,9 @@ The pieces behind this, all in `cc-shell`:
   MB.
 - **Crash handlers.** A panic hook and an exception filter, for getting the taskbar back a moment earlier than the
   guard could.
-- **Keys.** A low-level keyboard hook that exists only while a module claims Win, Win+N, Win+A, Win+V or the volume
-  keys. All other Win shortcuts reach Windows untouched. The hook runs inside every key press on the PC: no allocation, locking or file
-  access in it.
+- **Keys.** A low-level keyboard hook that exists only while a module claims Win, Win+N, Win+A, Win+V, Alt+Tab or
+  the volume keys. All other shortcuts reach Windows untouched. The hook runs inside every key press on the PC: no
+  allocation, locking or file access in it.
 
 The order in `main.rs` matters. Crash handlers come first, then the guard, then the modules. The guard goes last.
 
@@ -189,9 +210,11 @@ The order in `main.rs` matters. Crash handlers come first, then the guard, then 
   monitor without any change of focus, as with F11. Window move events would tell too, but come with every move of the
   mouse.
 - **The Win key.** Windows opens Start when Win goes up with nothing pressed in between, so the hook sends the unused
-  key 0xE8 first.
-- **Admin windows.** While one is in front, Windows hides key presses from us, and the Win key does what it always
-  did.
+  key 0xE8 first. Alt on its own opens a window's menu, and Alt+Shift changes the keyboard layout. A swallowed Tab
+  would leave them on their own, so there the hook sends the same key.
+- **Minimized windows.** For one that was never open, DWM has a thumbnail too, but only of a small title bar.
+- **Admin windows.** While one is in front, Windows hides key presses from us, and the Win key and
+  Alt+Tab do what they always did.
 - **Store apps** live in windows of `ApplicationFrameHost.exe`. `cc-wins` finds the real process and app id.
 - **WinHTTP's timeouts** are up to 4 seconds late, and a server that sends one header now and then blocks a call for
   ever. `cc-net` uses its asynchronous mode and waits by itself.

@@ -38,6 +38,7 @@ pub struct Modules {
     pub games: bool,
     pub screenshots: bool,
     pub clipboard: bool,
+    pub switcher: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -98,6 +99,7 @@ impl Default for Modules {
             games: true,
             screenshots: true,
             clipboard: true,
+            switcher: true,
         }
     }
 }
@@ -113,6 +115,7 @@ impl Modules {
             "games" => self.games,
             "screenshots" => self.screenshots,
             "clipboard" => self.clipboard,
+            "switcher" => self.switcher,
             _ => true,
         }
     }
@@ -126,6 +129,7 @@ impl Modules {
             "games" => self.games = on,
             "screenshots" => self.screenshots = on,
             "clipboard" => self.clipboard = on,
+            "switcher" => self.switcher = on,
             _ => {}
         }
     }

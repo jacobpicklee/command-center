@@ -89,6 +89,8 @@ struct Shared {
     tracking: Cell<bool>,
     /// Last pointer position, while it is over us.
     pointer: Cell<Option<(f32, f32)>>,
+    /// Where the mouse was when it was last left alone, see `await_pointer`. On the desktop.
+    resting: Cell<Option<(i32, i32)>>,
     /// The edge we keep free, how much of it, and where Explorer put us.
     reserved: Cell<Option<(Edge, i32)>>,
     moved_to: Cell<Option<i32>>,
@@ -113,6 +115,7 @@ impl Surface {
             pressed: Cell::new(None),
             tracking: Cell::new(false),
             pointer: Cell::new(None),
+            resting: Cell::new(None),
             reserved: Cell::new(None),
             moved_to: Cell::new(None),
             ignored: Cell::new(0),
@@ -277,6 +280,14 @@ impl Surface {
         self.state.follows.set(true);
     }
 
+    /// Nothing is under the pointer until it really moves. For a surface that opens or changes below a mouse nobody
+    /// is using.
+    pub fn await_pointer(&self) {
+        self.state.resting.set(cursor());
+        self.state.pointer.set(None);
+        self.state.hover.set(None);
+    }
+
     /// Takes the keyboard.
     pub fn focus(&self) {
         crate::grab::keyboard(self.hwnd);
@@ -312,6 +323,12 @@ impl Drop for Surface {
             }
         }
     }
+}
+
+fn cursor() -> Option<(i32, i32)> {
+    let mut at = POINT::default();
+    unsafe { GetCursorPos(&mut at) }.ok()?;
+    Some((at.x, at.y))
 }
 
 fn appbar(hwnd: HWND) -> APPBARDATA {
@@ -406,6 +423,11 @@ impl Shared {
                     };
                     let _ = unsafe { TrackMouseEvent(&mut track) };
                 }
+                // Windows also sends this when only the window below the pointer changed.
+                if self.resting.get().is_some() && self.resting.get() == cursor() {
+                    return Some(LRESULT(0));
+                }
+                self.resting.set(None);
                 let (x, y) = self.at(lp);
                 self.pointer.set(Some((x, y)));
                 self.set_hover(self.area_at(x, y));

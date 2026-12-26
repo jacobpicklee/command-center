@@ -4,7 +4,7 @@
 //! times and not at others. So this looks at the windows, from front to back, until one of them decides.
 
 use crate::PxRect;
-use cc_base::{from_wide, no_panic};
+use cc_base::no_panic;
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{
@@ -15,8 +15,10 @@ use windows::core::BOOL;
 
 /// Nothing a program shows is behind these.
 const DESKTOP: [&str; 2] = ["Progman", "WorkerW"];
+/// Alt+Tab and Task View.
+const SWITCHER: &str = "XamlExplorerHostIslandWindow";
 /// Parts of Windows that can cover everything for a moment, such as Alt+Tab and Start.
-const SHELL: [&str; 2] = ["XamlExplorerHostIslandWindow", "Windows.UI.Core.CoreWindow"];
+const SHELL: [&str; 2] = [SWITCHER, "Windows.UI.Core.CoreWindow"];
 
 /// A window that can be seen.
 struct Facts<'a> {
@@ -29,6 +31,25 @@ struct Facts<'a> {
     focused: bool,
     /// Belongs to another visible window, as dialogs do.
     owned: bool,
+}
+
+/// Whether the window in front is a fullscreen program, or Alt+Tab of Windows. For a keyboard hook, so it allocates
+/// nothing and waits for nobody.
+pub fn fullscreen_in_front() -> bool {
+    unsafe {
+        let front = GetForegroundWindow();
+        if front.is_invalid() {
+            return false;
+        }
+        let monitor = MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST);
+        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if !GetMonitorInfoW(monitor, &mut info).as_bool() {
+            return false;
+        }
+        let mut class = ClassName::default();
+        let facts = Facts::of(front, monitor, front, &mut class);
+        facts.is_some_and(|f| f.class == SWITCHER || f.covered(info.rcMonitor.into()) == Some(true))
+    }
 }
 
 /// Looks at the windows as they are now.
@@ -67,20 +88,7 @@ impl Search {
             if !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() || is_cloaked(h) {
                 return None;
             }
-            let mut rect = RECT::default();
-            GetWindowRect(h, &mut rect).ok()?;
-            let mut class = [0u16; 64];
-            GetClassNameW(h, &mut class);
-            let facts = Facts {
-                class: &from_wide(&class),
-                rect: rect.into(),
-                style: WINDOW_STYLE(GetWindowLongPtrW(h, GWL_STYLE) as u32),
-                ex_style: WINDOW_EX_STYLE(GetWindowLongPtrW(h, GWL_EXSTYLE) as u32),
-                here: MonitorFromWindow(h, MONITOR_DEFAULTTONULL) == self.monitor,
-                focused: h == self.front,
-                owned: GetWindow(h, GW_OWNER).is_ok_and(|o| IsWindowVisible(o).as_bool()),
-            };
-            facts.covered(self.rect)
+            Facts::of(h, self.monitor, self.front, &mut ClassName::default())?.covered(self.rect)
         }
     }
 }
@@ -92,7 +100,44 @@ fn is_cloaked(h: HWND) -> bool {
     got.is_ok() && cloaked != 0
 }
 
+/// The names that matter here are short and plain ASCII.
+struct ClassName([u8; 64]);
+
+impl Default for ClassName {
+    fn default() -> ClassName {
+        ClassName([0; 64])
+    }
+}
+
+impl ClassName {
+    fn of(&mut self, h: HWND) -> &str {
+        let mut wide = [0u16; 64];
+        let length = unsafe { GetClassNameW(h, &mut wide) }.max(0) as usize;
+        for (to, &from) in self.0.iter_mut().zip(&wide) {
+            *to = u8::try_from(from).ok().filter(u8::is_ascii).unwrap_or(b'?');
+        }
+        self.0.get(..length).and_then(|name| str::from_utf8(name).ok()).unwrap_or_default()
+    }
+}
+
 impl Facts<'_> {
+    /// `None` if the window is gone.
+    fn of(h: HWND, monitor: HMONITOR, front: HWND, class: &mut ClassName) -> Option<Facts<'_>> {
+        unsafe {
+            let mut rect = RECT::default();
+            GetWindowRect(h, &mut rect).ok()?;
+            Some(Facts {
+                class: class.of(h),
+                rect: rect.into(),
+                style: WINDOW_STYLE(GetWindowLongPtrW(h, GWL_STYLE) as u32),
+                ex_style: WINDOW_EX_STYLE(GetWindowLongPtrW(h, GWL_EXSTYLE) as u32),
+                here: MonitorFromWindow(h, MONITOR_DEFAULTTONULL) == monitor,
+                focused: h == front,
+                owned: GetWindow(h, GW_OWNER).is_ok_and(|o| IsWindowVisible(o).as_bool()),
+            })
+        }
+    }
+
     /// Whether `monitor` is covered, going by this window. `None` if that depends on what is behind it.
     fn covered(&self, monitor: PxRect) -> Option<bool> {
         if DESKTOP.contains(&self.class) {
