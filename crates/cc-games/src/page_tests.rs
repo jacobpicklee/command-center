@@ -99,15 +99,10 @@ fn the_widget_asks_nobody_until_it_is_clicked() {
 #[test]
 fn playing_and_updating_on_the_widget() {
     let mut b = Bench::new("widget-play", &["A", "B"]);
-    b.page.change(|games| {
-        lists::save_group(
-            games,
-            None,
-            GameGroup { game: game(), name: "Both".into(), accounts: vec!["A".into(), "B".into()] },
-        )
-    });
     b.page.widget_input(WidgetInput::Shown { scale: 1.0 });
-    b.on_widget(view::GROUP_PLAY);
+    b.on_widget(view::ACCOUNT_PLAY);
+    b.on_widget(view::ACCOUNT_PLAY + 1);
+    assert_eq!([0, 1].map(|i| b.widget().accounts[i].doing), [Doing::Waiting; 2], "one after the other");
     b.checked(2);
     let Work::Updating { serial, .. } = *b.page.flow.work() else { panic!("playing updates first") };
     let step = Progress::Downloading { done: 0, of: 2, bytes: 1, of_bytes: 2 };
@@ -123,7 +118,6 @@ fn playing_and_updating_on_the_widget() {
     b.page.widget_input(WidgetInput::Shown { scale: 1.0 });
     assert_eq!((b.widget().accounts[0].doing, b.widget().card), (Doing::Starting, None));
     b.on_widget(view::ACCOUNT_PLAY + 9);
-    b.on_widget(view::GROUP_PLAY + 9);
 }
 
 #[test]
@@ -199,16 +193,8 @@ fn closing_the_page_drops_the_password_and_the_icon() {
 }
 
 #[test]
-fn names_and_groups() {
+fn renaming_and_removing() {
     let mut b = Bench::new("names", &["A", "B", "C"]);
-    b.click(view::NEW_GROUP);
-    b.write("Both");
-    b.click(view::PICK + 2);
-    b.click(view::PICK);
-    b.key(ENTER);
-    assert!(b.form().is_none());
-    assert_eq!(b.page.groups()[0].accounts, ["C", "A"]);
-
     b.click(view::ACCOUNT);
     assert_eq!(b.form().unwrap().kind, Kind::Account("A".into()));
     b.write("x");
@@ -217,7 +203,7 @@ fn names_and_groups() {
     let to = GameAccount { game: game(), name: "Ax".into(), slot: Some(1) };
     b.page.news(News::Renamed { form: 1, from: "A".into(), to: to.clone(), result: Ok(()) });
     assert!(b.form().is_none());
-    assert_eq!((&b.page.accounts()[0], &b.page.groups()[0].accounts[1]), (&to, &"Ax".to_string()));
+    assert_eq!(b.page.accounts()[0], to);
 
     // Only the case: nothing to wait for.
     b.click(view::ACCOUNT + 1);
@@ -232,11 +218,6 @@ fn names_and_groups() {
     b.click(view::REMOVE);
     b.page.news(News::Removed { form: 2, name: "C".into(), result: Ok(()) });
     assert_eq!(b.page.account_names(), ["Ax", "b"]);
-    assert_eq!(b.page.groups()[0].accounts, ["Ax"]);
-    b.click(view::GROUP);
-    b.click(view::REMOVE);
-    b.click(view::REMOVE);
-    assert!(b.page.groups().is_empty());
 }
 
 #[test]
@@ -263,12 +244,9 @@ fn marks_stopping_and_dropping() {
     assert_eq!(b.page.flow.doing("A"), Doing::Starting);
     // After the update came one check, and then this start.
     let serial = serial + 2;
-    // This process has no window, so nothing is placed.
     b.page.flow.started(serial, Ok(std::process::id()));
     b.page.carry_out();
-    assert_eq!((b.listed().mark, b.page.placing.len()), (Some(GREEN), 1));
-    b.page.news(News::Window(serial, Moved { hwnd: 0, by_user: true }));
-    assert!(b.page.placing.is_empty(), "the user has it now");
+    assert_eq!(b.listed().mark, Some(GREEN));
     b.page.news(News::Ended(serial));
     assert_eq!(b.listed().mark, None);
 

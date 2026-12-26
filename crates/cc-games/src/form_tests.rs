@@ -7,17 +7,17 @@ fn names(list: &[&str]) -> Vec<String> {
 }
 
 fn key(form: &mut Form, vk: u16, shift: bool) -> Option<Want> {
-    form.input(&Input::Key { vk, ctrl: false, shift, alt: false }, &[])
+    form.input(&Input::Key { vk, ctrl: false, shift, alt: false })
 }
 
 fn write(form: &mut Form, text: &str) {
     for c in text.chars() {
-        assert_eq!(form.input(&Input::Char(c), &[]), None);
+        assert_eq!(form.input(&Input::Char(c)), None);
     }
 }
 
-fn click(form: &mut Form, id: Id, accounts: &[String]) -> Option<Want> {
-    form.input(&Input::Click { id, button: Button::Left, x: 0.0, y: 0.0, double: false }, accounts)
+fn click(form: &mut Form, id: Id) -> Option<Want> {
+    form.input(&Input::Click { id, button: Button::Left, x: 0.0, y: 0.0, double: false })
 }
 
 #[test]
@@ -72,7 +72,7 @@ fn editing_an_account() {
     let taken = names(&["Hazel", "Basil"]);
     let mut f = Form::account("Hazel", None, WORDS);
     assert_eq!(f.slot, 6, "ask");
-    click(&mut f, SLOT + 2, &[]);
+    click(&mut f, SLOT + 2);
     f.name.set("HAZEL");
     let wanted = Order::Account { from: "Hazel".into(), to: "HAZEL".into(), slot: Some(2) };
     assert!(f.submit(&taken, WORDS) == Some(wanted), "its own name is free");
@@ -84,30 +84,15 @@ fn editing_an_account() {
 #[test]
 fn removing_needs_two_clicks_in_a_row() {
     let mut f = Form::account("Hazel", None, WORDS);
-    assert_eq!(click(&mut f, REMOVE, &[]), None);
+    assert_eq!(click(&mut f, REMOVE), None);
     assert!(f.sure);
-    f.input(&Input::Down { id: Some(REMOVE), button: Button::Left, x: 0.0, y: 0.0 }, &[]);
-    assert_eq!(click(&mut f, REMOVE, &[]), Some(Want::Remove));
-    click(&mut f, REMOVE, &[]);
+    f.input(&Input::Down { id: Some(REMOVE), button: Button::Left, x: 0.0, y: 0.0 });
+    assert_eq!(click(&mut f, REMOVE), Some(Want::Remove));
+    click(&mut f, REMOVE);
     write(&mut f, "x");
-    assert_eq!(click(&mut f, REMOVE, &[]), None, "something else came in between");
-    click(&mut f, FIELD, &[]);
-    assert_eq!(click(&mut f, REMOVE, &[]), None);
-}
-
-#[test]
-fn picking_accounts_keeps_the_order_of_the_clicks() {
-    let all = names(&["a", "b", "c", "d"]);
-    let mut f = Form::new_group();
-    write(&mut f, "x:y");
-    assert!(f.submit(&[], WORDS).is_none());
-    assert!(f.error.contains("at least one"));
-    for i in [2, 0, 3, 0, 99] {
-        click(&mut f, PICK + i, &all);
-    }
-    assert_eq!(f.picked, ["c", "d"]);
-    let wanted = Order::Group { from: None, name: "x:y".into(), accounts: names(&["c", "d"]) };
-    assert!(f.submit(&[], WORDS) == Some(wanted));
+    assert_eq!(click(&mut f, REMOVE), None, "something else came in between");
+    click(&mut f, FIELD);
+    assert_eq!(click(&mut f, REMOVE), None);
 }
 
 #[test]

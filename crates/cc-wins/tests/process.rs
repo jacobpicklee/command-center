@@ -1,18 +1,17 @@
-//! Watching and placing the windows of another process. Safe at any time: it happens on a desktop of its own, which
+//! Finding the window of another process. Safe at any time: it happens on a desktop of its own, which
 //! nobody sees and which goes away with the test.
 
 use std::io::{BufRead, Write};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use cc_wins::{Bounds, Moved, ProcessWindows, bounds, main_window, place};
+use cc_wins::main_window;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::StationsAndDesktops::{
     CloseDesktop, CreateDesktopW, DESKTOP_CONTROL_FLAGS, HDESK, OpenDesktopW, SetThreadDesktop,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{HSTRING, w};
+use windows::core::{HSTRING, PCWSTR, w};
 
 const DESKTOP: &str = "CC_WINS_DESKTOP";
 /// GENERIC_ALL
@@ -22,12 +21,12 @@ unsafe extern "system" fn procedure(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LR
     unsafe { DefWindowProcW(h, m, w, l) }
 }
 
-fn window(class: windows::core::PCWSTR, ex: WINDOW_EX_STYLE, owner: Option<HWND>, at: i32) -> HWND {
+fn window(class: PCWSTR, title: PCWSTR, ex: WINDOW_EX_STYLE, owner: Option<HWND>) -> HWND {
     let style = WS_OVERLAPPEDWINDOW | WS_VISIBLE;
-    unsafe { CreateWindowExW(ex, class, w!("test"), style, at, at, 300, 200, owner, None, None, None) }.expect("window")
+    unsafe { CreateWindowExW(ex, class, title, style, 40, 40, 300, 200, owner, None, None, None) }.expect("window")
 }
 
-/// Run by the test below as a second process: shows a window when told to, and moves it.
+/// Run by the test below as a second process: shows a window when told to, and minimizes it.
 #[test]
 fn other_process() {
     let Ok(name) = std::env::var(DESKTOP) else { return };
@@ -53,18 +52,12 @@ fn other_process() {
             match orders.recv_timeout(Duration::from_millis(5)).as_deref() {
                 Ok("show") => {
                     // None of these three is what the user would call the program's window.
-                    window(class, WS_EX_TOOLWINDOW, None, 10);
-                    window(w!("#32770"), Default::default(), None, 20);
-                    let window_of_ours = window(class, Default::default(), None, 40);
-                    window(class, Default::default(), Some(window_of_ours), 30);
+                    window(class, w!("tool"), WS_EX_TOOLWINDOW, None);
+                    window(w!("#32770"), w!("dialog"), Default::default(), None);
+                    let window_of_ours = window(class, w!("main"), Default::default(), None);
+                    window(class, w!("owned"), Default::default(), Some(window_of_ours));
                     main = Some(window_of_ours);
                 }
-                Ok("move") => unsafe {
-                    SetWindowPos(main.expect("window"), None, 70, 80, 400, 300, SWP_NOZORDER).expect("moved");
-                },
-                Ok("maximize") => unsafe {
-                    let _ = ShowWindow(main.expect("window"), SW_MAXIMIZE);
-                },
                 Ok("minimize") => unsafe {
                     let _ = ShowWindow(main.expect("window"), SW_MINIMIZE);
                 },
@@ -118,7 +111,7 @@ impl Drop for Desktop {
 }
 
 #[test]
-fn follows_and_places_the_window_of_a_process() {
+fn finds_the_window_of_a_process() {
     if std::env::var_os(DESKTOP).is_some() {
         return;
     }
@@ -142,44 +135,22 @@ fn steps(desktop: &str) {
     let mut other = Other(command.spawn().expect("second process"));
     let pid = other.0.id();
 
-    let news: Arc<Mutex<Vec<Moved>>> = Arc::default();
-    let heard = news.clone();
-    let watch = ProcessWindows::watch(pid, Arc::new(move |m| heard.lock().unwrap().push(m))).expect("watch");
     assert_eq!(main_window(pid), None, "no window yet");
-    assert!(ProcessWindows::watch(0, Arc::new(|_| {})).is_err(), "never every process");
+    assert_eq!(main_window(0), None, "never any process");
 
     other.tell("show");
-    wait("the window", || !news.lock().unwrap().is_empty());
-    let main = main_window(pid).expect("a main window");
-    assert_eq!(bounds(main), Some(Bounds { x: 40, y: 40, w: 300, h: 200 }));
-    wait("all news of it", || news.lock().unwrap().iter().any(|m| m.hwnd == main));
-    assert!(news.lock().unwrap().iter().all(|m| *m == Moved { hwnd: main, by_user: false }), "only the main window");
+    let title = |h: isize| {
+        let mut text = [0; 16];
+        let n = unsafe { GetWindowTextW(HWND(h as *mut _), &mut text) };
+        String::from_utf16_lossy(&text[..n as usize])
+    };
+    wait("the main window and none of the others", || main_window(pid).is_some_and(|h| title(h) == "main"));
+    let main = main_window(pid);
 
-    let target = Bounds { x: 0, y: 0, w: 500, h: 400 };
-    place(main, target);
-    wait("placed", || bounds(main) == Some(target));
-
-    news.lock().unwrap().clear();
-    other.tell("move");
-    wait("moved by itself", || bounds(main) == Some(Bounds { x: 70, y: 80, w: 400, h: 300 }));
-    wait("news of that", || news.lock().unwrap().contains(&Moved { hwnd: main, by_user: false }));
-
-    other.tell("maximize");
-    wait("maximized", || news.lock().unwrap().contains(&Moved { hwnd: main, by_user: true }));
     other.tell("minimize");
-    wait("minimized", || bounds(main).is_none());
-    assert_eq!(main_window(pid), Some(main), "still found, to bring it back");
-
-    // Nothing is heard after dropping it.
-    drop(watch);
-    pump();
-    news.lock().unwrap().clear();
-    other.tell("move");
-    wait("moved again", || bounds(main).is_some() || main_window(pid).is_some());
-    std::thread::sleep(Duration::from_millis(100));
-    pump();
-    assert!(news.lock().unwrap().is_empty());
+    wait("minimized", || main.is_some_and(|h| unsafe { IsIconic(HWND(h as *mut _)) }.as_bool()));
+    assert_eq!(main_window(pid), main, "still found, to bring it back");
 
     drop(other);
-    assert_eq!((main_window(pid), bounds(main)), (None, None), "gone");
+    assert_eq!(main_window(pid), None, "gone");
 }

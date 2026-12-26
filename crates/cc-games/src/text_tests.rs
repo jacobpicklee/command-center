@@ -61,12 +61,6 @@ fn the_widget_says_it_in_a_word_or_two() {
     flow.progress(check, Progress::Checking { done: 1, of: 3 }, now);
     assert_eq!(brief(&flow, now).0, "Checking, 33%");
     assert_eq!(brief(&after(true, Ok(found(2, 1)), now), now), (String::new(), false), "there is a card");
-    assert_eq!((character(Some(1), WORDS), character(None, WORDS)), ("Toon 2".into(), "Pick in game".into()));
-    let group = |accounts, playing| group_in_short(accounts, playing, WORDS);
-    assert_eq!(
-        [group(0, 0), group(1, 0), group(3, 0), group(3, 2)],
-        ["No accounts yet", "1 toon", "3 toons", "2 of 3 toons playing"]
-    );
 }
 
 #[test]
@@ -77,7 +71,7 @@ fn up_to_date_and_playing() {
     assert_eq!(card(&flow), None);
     assert_eq!(foot(&flow, now), ("67 files checked just now".into(), true));
     assert_eq!(foot(&flow, now + Duration::from_secs(400)).0, "67 files checked 6 minutes ago");
-    flow.play(["Hazel"], now);
+    flow.play("Hazel", now);
     let s = serial(&mut flow);
     flow.started(s, Ok(1));
     assert_eq!(status(&flow, WORDS), "v1.2, up to date    1 of your toons playing");
@@ -130,7 +124,7 @@ fn not_installed_or_in_use() {
 
     // Somebody plays an old version.
     let mut flow = after(true, Ok(found(5, 1)), now);
-    flow.play(["Hazel"], now);
+    flow.play("Hazel", now);
     let s = serial(&mut flow);
     flow.updated(s, Updated::Running, now);
     let s = serial(&mut flow);
@@ -149,7 +143,9 @@ fn what_went_wrong() {
     assert_eq!(foot(&flow, now), (String::new(), true));
 
     let mut flow = Flow::new(vec!["Hazel".into(), "Basil".into()]);
-    flow.play(["Hazel", "Basil"], now);
+    for name in ["Hazel", "Basil"] {
+        flow.play(name, now);
+    }
     let s = serial(&mut flow);
     flow.checked(s, Look { installed: true, running: false, result: why() }, now);
     assert_eq!(card(&flow), None, "not worth a word if the game starts");
@@ -174,16 +170,6 @@ fn what_the_server_says() {
     assert_eq!(news(&flow), (None, None));
     let closed = Status { closed: Some("Maintenance".into()), notice: Some("New".into()), ..Default::default() };
     assert_eq!(news(&answered(Ok(closed))), (Some("Closed: Maintenance".into()), Some("New".into())));
-}
-
-#[test]
-fn rows() {
-    assert_eq!(account(Doing::Nothing, Some(0), WORDS), "toon 1", "people count from 1");
-    assert_eq!(account(Doing::Nothing, None, WORDS), "pick in game");
-    assert_eq!(account(Doing::Nothing, Some(255), WORDS), "toon 256");
-    assert_eq!(group(4, 0, WORDS), "4 toons, one in each corner of the screen");
-    assert_eq!(group(4, 2, WORDS), "2 of 4 toons playing");
-    assert_eq!(group(1, 0, WORDS), "1 toon");
 }
 
 #[test]

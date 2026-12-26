@@ -458,7 +458,7 @@ run no timer for it and keep no bitmap. What is not clickable moves the widget, 
 of the monitor, for making bitmaps in the right size.
 
 **A new game.** Copy `crates/cc-play/src/clash.rs`, describe the game in it, and add it to `GAMES` in `lib.rs`.
-Accounts, groups, updating and the pages come with it. Let the game say no more than it has to: what another game could
+Accounts, updating and the pages come with it. Let the game say no more than it has to: what another game could
 need too belongs in the shared code. Treat every answer of a server as if it were made to do harm, and never put a
 token, a password or a user name into an error or the log.
 

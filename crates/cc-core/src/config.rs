@@ -55,7 +55,6 @@ pub struct Music {
 #[serde(default)]
 pub struct Games {
     pub accounts: Vec<GameAccount>,
-    pub groups: Vec<GameGroup>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -67,14 +66,6 @@ pub struct GameAccount {
     /// The character to start with, counted from 0. `None` asks in the game.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slot: Option<u8>,
-}
-
-/// Accounts that start together, in this order.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct GameGroup {
-    pub game: String,
-    pub name: String,
-    pub accounts: Vec<String>,
 }
 
 /// What is on the desktop. A widget that is not in here is on, in a place that is free.
@@ -184,10 +175,9 @@ mod tests {
     #[test]
     fn round_trip_and_partial_files() {
         let account = |name: &str, slot| GameAccount { game: "clash".into(), name: name.into(), slot };
-        let group = GameGroup { game: "clash".into(), name: "both".into(), accounts: vec!["a".into(), "b".into()] };
         let config = Config {
             dock_pins: vec!["a".into()],
-            games: Games { accounts: vec![account("a", Some(2)), account("b", None)], groups: vec![group] },
+            games: Games { accounts: vec![account("a", Some(2)), account("b", None)] },
             widgets: Widgets {
                 off: vec!["music".into()],
                 places: vec![WidgetPlace { id: "clash".into(), x: -1900, y: 60 }],
@@ -201,5 +191,15 @@ mod tests {
         assert_eq!(partial.hotkeys.launcher.to_string(), "Ctrl+Tab");
         assert!(partial.modules.bars && partial.modules.widgets);
         assert_eq!(partial.widgets, Widgets::default());
+    }
+
+    #[test]
+    fn unknown_keys_cost_nothing_else() {
+        let text = "dock_pins = [\"a\"]\n\n[[games.accounts]]\ngame = \"clash\"\nname = \"a\"\nslot = 2\n\n\
+                    [[games.groups]]\ngame = \"clash\"\nname = \"both\"\naccounts = [\"a\"]\n";
+        let config: Config = toml::from_str(text).unwrap();
+        assert_eq!(config.dock_pins, ["a"]);
+        assert_eq!(config.games.accounts, [GameAccount { game: "clash".into(), name: "a".into(), slot: Some(2) }]);
+        assert!(!toml::to_string_pretty(&config).unwrap().contains("groups"));
     }
 }

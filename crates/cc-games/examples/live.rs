@@ -2,8 +2,7 @@
 //!
 //! `live` stays for 50 s, and Ctrl+Alt+Shift+F23 brings the page back after it has closed. `live 120` stays longer.
 //!
-//! `live 120 Ash Birch` lists these accounts, and a group of all of them. They have to be in Credential Manager
-//! already. Opening the page then asks the game's server and checks the installed files. **Play, Update, Remove and
+//! `live 120 Ash Birch` lists these accounts. They have to be in Credential Manager already. Opening the page then asks the game's server and checks the installed files. **Play, Update, Remove and
 //! adding an account do what they say, with the real game.** Games that were started go on when this ends.
 //!
 //! Prints private memory and handles every 10 s, and whether the page is open.
@@ -143,9 +142,6 @@ fn main() -> Result<()> {
     let mut config = String::from("[hotkeys]\noverlay = \"Ctrl+Alt+Shift+F23\"\nlauncher = \"Ctrl+Alt+Shift+F24\"\n\n");
     for name in &names {
         config += &format!("[[games.accounts]]\ngame = \"{game}\"\nname = {name}\n\n");
-    }
-    if names.len() > 1 {
-        config += &format!("[[games.groups]]\ngame = \"{game}\"\nname = \"All\"\naccounts = [{}]\n", names.join(", "));
     }
     let path = std::env::temp_dir().join("cc-games-live.toml");
     std::fs::write(&path, config)?;

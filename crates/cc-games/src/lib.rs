@@ -1,8 +1,8 @@
-//! For each game a page in the overlay, with accounts, groups, updating and starting, and a widget on the desktop for
-//! playing and updating.
+//! For each game a page in the overlay, with accounts, updating and starting, and a widget on the desktop for playing
+//! and updating.
 //!
-//! `flow` decides what happens next, `form` what was typed, `place` where windows go, `text` what it is called, and
-//! `view` and `widget` how it looks. None of them knows about threads or windows. `page` connects them.
+//! `flow` decides what happens next, `form` what was typed, `text` what it is called, and `view` and `widget` how it
+//! looks. None of them knows about threads or windows. `page` connects them.
 
 #[doc(hidden)]
 pub mod flow;
@@ -10,7 +10,6 @@ pub mod flow;
 pub mod form;
 mod lists;
 mod page;
-mod place;
 mod rate;
 mod sheet;
 #[doc(hidden)]

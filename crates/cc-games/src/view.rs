@@ -8,15 +8,14 @@ use crate::text::{self, Card, Words};
 use cc_core::theme::{
     ACCENT, GREEN, MANTLE, OVERLAY1, PEACH, RADIUS_SMALL, RED, SUBTEXT0, SURFACE0, SURFACE1, SURFACE2, TEXT,
 };
-use cc_core::{Bitmap, Canvas, GameAccount, GameGroup, Id, Look, Page, Rect, Style, paragraph_height};
+use cc_core::{Bitmap, Canvas, GameAccount, Id, Look, Page, Rect, Style, paragraph_height};
 use std::time::Instant;
 
 pub const MORE: Id = 1;
 /// The button on the card.
 pub const CARD: Id = 2;
 pub const ADD_ACCOUNT: Id = 3;
-pub const NEW_GROUP: Id = 4;
-pub const CHECK_AGAIN: Id = 5;
+pub const CHECK_AGAIN: Id = 4;
 pub const BACK: Id = 10;
 pub const SAVE: Id = 11;
 pub const REMOVE: Id = 12;
@@ -25,14 +24,11 @@ pub const OPEN_FOLDER: Id = 14;
 /// Of a form, plus its number there.
 pub const FIELD: Id = 0x100;
 pub const SLOT: Id = 0x200;
-pub const PICK: Id = 0x1_0000;
 /// Of a row, plus its number.
-pub const ACCOUNT: Id = 0x2_0000;
-pub const ACCOUNT_PLAY: Id = 0x3_0000;
-pub const GROUP: Id = 0x4_0000;
-pub const GROUP_PLAY: Id = 0x5_0000;
+pub const ACCOUNT: Id = 0x1_0000;
+pub const ACCOUNT_PLAY: Id = 0x2_0000;
 /// One past the last of them.
-pub const END: Id = 0x6_0000;
+pub const END: Id = 0x3_0000;
 
 /// One notch of the wheel.
 pub const WHEEL: f32 = 60.0;
@@ -42,8 +38,6 @@ pub const NAME: Style = Style::new(14.0, TEXT);
 pub const HEAD: Style = Style::new(12.0, ACCENT).bold();
 
 const ROW: f32 = 46.0;
-const GROUP_CARD: f32 = 60.0;
-const GAP: f32 = 8.0;
 
 #[derive(Clone)]
 pub struct View {
@@ -54,10 +48,9 @@ pub struct View {
 #[derive(Clone)]
 pub enum Body {
     Main(Box<Main>),
-    /// `accounts` are all there are, and `locked` means that what is edited is in use right now.
+    /// `locked` means that what is edited is in use right now.
     Form {
         form: Box<Form>,
-        accounts: Vec<String>,
         locked: bool,
     },
     More(More),
@@ -79,7 +72,6 @@ pub struct Main {
     pub closed: Option<String>,
     pub notice: Option<String>,
     pub card: Option<Card>,
-    pub groups: Vec<GroupRow>,
     pub accounts: Vec<AccountRow>,
     pub can_play: bool,
     pub updating: bool,
@@ -91,79 +83,33 @@ pub struct Main {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccountRow {
     pub name: String,
-    pub about: String,
     pub doing: Doing,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GroupRow {
-    pub name: String,
-    pub about: String,
-    pub play: GroupPlay,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GroupPlay {
-    /// There is somebody to start.
-    Play,
-    /// A click takes it back.
-    Waiting,
-    Starting,
-    Playing,
-    /// Nobody in it can play.
-    Nobody,
+impl AccountRow {
+    pub fn new(flow: &Flow, account: &GameAccount) -> AccountRow {
+        AccountRow { name: account.name.clone(), doing: flow.doing(&account.name) }
+    }
 }
 
 impl Main {
-    /// `accounts` and `groups` are those of this game.
-    pub fn new(flow: &Flow, accounts: &[GameAccount], groups: &[GameGroup], words: Words, now: Instant) -> Main {
+    /// `accounts` are those of this game.
+    pub fn new(flow: &Flow, accounts: &[GameAccount], words: Words, now: Instant) -> Main {
         let (closed, notice) = text::news(flow);
         let (foot, check_again) = text::foot(flow, now);
-        let account = |a: &GameAccount| {
-            let doing = flow.doing(&a.name);
-            AccountRow { name: a.name.clone(), about: text::account(doing, a.slot, words), doing }
-        };
-        let group = |g: &GameGroup| {
-            let (play, playing) = GroupPlay::of(flow, g);
-            GroupRow { name: g.name.clone(), about: text::group(g.accounts.len(), playing, words), play }
-        };
         Main {
             icon: None,
             status: text::status(flow, words),
             closed,
             notice,
             card: text::card(flow),
-            groups: groups.iter().map(group).collect(),
-            accounts: accounts.iter().map(account).collect(),
+            accounts: accounts.iter().map(|a| AccountRow::new(flow, a)).collect(),
             can_play: flow.can_play(),
             updating: flow.is_updating(),
             foot,
             check_again: check_again && !accounts.is_empty(),
             scroll: 0.0,
         }
-    }
-}
-
-impl GroupPlay {
-    /// Also how many of the group are playing.
-    pub fn of(flow: &Flow, group: &GameGroup) -> (GroupPlay, usize) {
-        let all: Vec<Doing> = group.accounts.iter().map(|name| flow.doing(name)).collect();
-        (group_play(&all), all.iter().filter(|d| **d == Doing::Playing).count())
-    }
-}
-
-fn group_play(all: &[Doing]) -> GroupPlay {
-    let any = |doing| all.contains(&doing);
-    if any(Doing::Waiting) {
-        GroupPlay::Waiting
-    } else if any(Doing::Starting) {
-        GroupPlay::Starting
-    } else if any(Doing::Nothing) {
-        GroupPlay::Play
-    } else if any(Doing::Playing) {
-        GroupPlay::Playing
-    } else {
-        GroupPlay::Nobody
     }
 }
 
@@ -174,15 +120,14 @@ pub fn max_scroll(view: &View) -> f32 {
             let room = Room::of(main);
             (content(main) - room.list.h).max(0.0).ceil()
         }
-        Body::Form { form, accounts, .. } => sheet::max_scroll(form, accounts.len()),
-        Body::More(_) => 0.0,
+        Body::Form { .. } | Body::More(_) => 0.0,
     }
 }
 
 pub fn paint(view: &View, c: &Canvas) {
     match &view.body {
         Body::Main(main) => paint_main(main, view.words, c),
-        Body::Form { form, accounts, locked } => sheet::paint_form(form, accounts, *locked, view.words, c),
+        Body::Form { form, locked } => sheet::paint_form(form, *locked, view.words, c),
         Body::More(more) => sheet::paint_more(more, view.words, c),
     }
 }
@@ -236,15 +181,9 @@ fn card_height(card: &Card, w: f32) -> f32 {
     }
 }
 
-/// How high the lists are.
+/// How high the list is.
 fn content(main: &Main) -> f32 {
-    let groups = if shows_groups(main) { 32.0 + main.groups.len() as f32 * (GROUP_CARD + GAP) } else { 0.0 };
-    groups + 32.0 + if main.accounts.is_empty() { 120.0 } else { main.accounts.len() as f32 * ROW }
-}
-
-/// One account alone makes no group.
-fn shows_groups(main: &Main) -> bool {
-    main.accounts.len() > 1 || !main.groups.is_empty()
+    32.0 + if main.accounts.is_empty() { 120.0 } else { main.accounts.len() as f32 * ROW }
 }
 
 fn paint_main(main: &Main, words: Words, c: &Canvas) {
@@ -274,8 +213,8 @@ fn paint_main(main: &Main, words: Words, c: &Canvas) {
         paint_card(card, room.card, c);
     }
     let scrolls = content(main) > room.list.h;
-    let lists = Rect { y: room.list.y - main.scroll, w: room.list.w - if scrolls { 12.0 } else { 0.0 }, ..room.list };
-    c.clipped(room.list, |c| paint_lists(main, lists, words, c));
+    let list = Rect { y: room.list.y - main.scroll, w: room.list.w - if scrolls { 12.0 } else { 0.0 }, ..room.list };
+    c.clipped(room.list, |c| paint_list(main, list, words, c));
     scrollbar(c, room.list, content(main), main.scroll);
 
     let mut foot = room.foot;
@@ -316,19 +255,7 @@ pub fn paint_card(card: &Card, r: Rect, c: &Canvas) {
     c.text(&card.side, line, SMALL.right());
 }
 
-fn paint_lists(main: &Main, mut r: Rect, words: Words, c: &Canvas) {
-    if shows_groups(main) {
-        let head = r.take_top(32.0);
-        c.text("Groups", head, HEAD);
-        c.link(NEW_GROUP, head, "+ New group");
-        // One button on a page stands out, and an update comes before playing.
-        let mut primary = main.card.as_ref().is_none_or(|card| card.bar.is_some() || card.button.is_none());
-        for (i, group) in main.groups.iter().enumerate() {
-            paint_group(group, i as Id, r_take(&mut r, GROUP_CARD), main.can_play, primary, c);
-            primary &= group.play != GroupPlay::Play;
-            r_take(&mut r, GAP);
-        }
-    }
+fn paint_list(main: &Main, mut r: Rect, words: Words, c: &Canvas) {
     let head = r_take(&mut r, 32.0);
     c.text("Accounts", head, HEAD);
     c.link(ADD_ACCOUNT, head, "+ Add account");
@@ -346,34 +273,6 @@ fn r_take(r: &mut Rect, h: f32) -> Rect {
     let part = Rect { h, ..*r };
     r.y += h;
     part
-}
-
-fn paint_group(group: &GroupRow, i: Id, card: Rect, can_play: bool, primary: bool, c: &Canvas) {
-    let (edit, play) = (GROUP + i, GROUP_PLAY + i);
-    c.hit(edit, card);
-    c.fill(card, 8.0, MANTLE);
-    if c.is_hover(edit) {
-        c.outline(card, 8.0, SURFACE1);
-    }
-    let mut r = card.inset(16.0, 0.0);
-    let button = r.take_right(104.0).center(104.0, 34.0);
-    r.take_right(12.0);
-    match group.play {
-        GroupPlay::Waiting if c.is_hover(play) => c.push(play, button, '\u{f00d}', "Cancel", Look::Plain),
-        GroupPlay::Waiting => {
-            c.push(play, button, '\u{f017}', "Waiting", Look::Off);
-            c.hit(play, button);
-        }
-        GroupPlay::Starting => c.push(play, button, '\u{f017}', "Starting", Look::Off),
-        GroupPlay::Playing => c.push(play, button, '\u{f00c}', "Playing", Look::Off),
-        GroupPlay::Play if can_play => {
-            c.push(play, button, '\u{f04b}', "Play all", if primary { Look::Primary } else { Look::Plain })
-        }
-        GroupPlay::Play | GroupPlay::Nobody => c.push(play, button, '\u{f04b}', "Play all", Look::Off),
-    }
-    let mut text = r.inset(0.0, 9.0);
-    c.text(&group.name, text.take_top(22.0), NAME.bold());
-    c.text(&group.about, text, SMALL);
 }
 
 fn paint_account(account: &AccountRow, i: Id, full: Rect, main: &Main, c: &Canvas) {
@@ -422,7 +321,11 @@ fn paint_account(account: &AccountRow, i: Id, full: Rect, main: &Main, c: &Canva
     row.take_left(6.0);
     c.text(&account.name, row.take_left(200.0), NAME);
     row.take_left(8.0);
-    c.text(&account.about, row, if account.doing == Doing::SignedOut { SMALL.color(PEACH) } else { SMALL });
+    c.text(
+        text::account(account.doing),
+        row,
+        if account.doing == Doing::SignedOut { SMALL.color(PEACH) } else { SMALL },
+    );
 }
 
 /// A thin line at the right edge, only if there is more than fits.

@@ -3,7 +3,6 @@
 use crate::flow::{Doing, Effect, Flow, Look, Serial, Updated, Work};
 use crate::form::{Form, Order, Want, same};
 use crate::lists;
-use crate::place::{self, Do, Settle};
 use crate::text::{KNOWN_FOR, Press, Words};
 use crate::view::{self, Body, Main, More, View};
 use crate::widget;
@@ -11,11 +10,10 @@ use crate::{Msg, TIMERS};
 use cc_base::no_panic;
 use cc_core::theme::{ACCENT, Color, GREEN};
 use cc_core::{
-    Action, Bitmap, Button, Callback, Ctx, GameAccount, GameGroup, Games, Id, Image, Input, Page, PageIcon, PageInput,
-    PxRect, Section, Widget, WidgetInput, log, primary,
+    Action, Bitmap, Button, Callback, Ctx, GameAccount, Games, Id, Image, Input, Page, PageIcon, PageInput, Section,
+    Widget, WidgetInput, log,
 };
 use cc_play::{Check, Error, Game, Progress, Running, Status};
-use cc_wins::{Bounds, Moved, ProcessWindows};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -27,12 +25,10 @@ const DOWN: u16 = 0x28;
 
 /// Timer: the pause between two starts is over.
 const RESTED: u32 = 0;
-/// Timer: a starting game's window needs another look, or no longer does.
-const PLACE: u32 = 1;
 /// Timer: "5 minutes ago" is wrong by now. Only while the page is open.
-const MINUTE: u32 = 2;
+const MINUTE: u32 = 1;
 /// Timer: the last check is too long ago for the widget to say "Up to date".
-const FORGET: u32 = 3;
+const FORGET: u32 = 2;
 
 const PANICKED: &str = "Something went wrong here. The log has more.";
 
@@ -45,7 +41,6 @@ pub enum News {
     Updated(Serial, Updated),
     Started(Serial, cc_play::Result<Running>),
     Ended(Serial),
-    Window(Serial, Moved),
     SignedIn {
         form: Serial,
         account: GameAccount,
@@ -74,15 +69,6 @@ enum Sheet {
     More,
 }
 
-/// The window of a game that is starting.
-struct Placing {
-    serial: Serial,
-    settle: Settle,
-    /// Look at this window again then.
-    again: Option<(Instant, isize)>,
-    _watch: ProcessWindows,
-}
-
 pub struct GamePage {
     ctx: Ctx,
     index: usize,
@@ -109,7 +95,6 @@ pub struct GamePage {
     stop: Arc<AtomicBool>,
     /// Kept to hear when they end.
     running: Vec<(Serial, Running)>,
-    placing: Vec<Placing>,
     /// Numbers for the work that forms ask for.
     forms: Serial,
 }
@@ -143,7 +128,6 @@ impl GamePage {
             widget_scroll: 0.0,
             stop: Arc::default(),
             running: Vec::new(),
-            placing: Vec::new(),
             forms: 0,
         };
         page.flow.set_accounts(page.account_names());
@@ -167,7 +151,6 @@ impl GamePage {
                 self.flow.rested(Instant::now());
                 self.carry_out();
             }
-            PLACE => self.place_again(),
             // Only the page's words change, and only if somebody sees them.
             MINUTE if self.open => self.show(),
             FORGET => self.show(),
@@ -212,9 +195,7 @@ impl GamePage {
             News::Ended(serial) => {
                 self.flow.ended(serial);
                 self.running.retain(|(s, _)| *s != serial);
-                self.placing.retain(|p| p.serial != serial);
             }
-            News::Window(serial, moved) => return self.window(serial, moved),
             News::SignedIn { form, account, new, result } => {
                 if result.is_ok() {
                     let name = account.name.clone();
@@ -298,16 +279,12 @@ impl GamePage {
                 self.ctx.act(Action::Page(self.id()));
             }
             widget::SETUP => self.ctx.act(Action::Page(self.id())),
-            view::ACCOUNT_PLAY..view::GROUP => {
+            view::ACCOUNT_PLAY..view::END => {
                 let Some(account) = widget.accounts.get(row(view::ACCOUNT_PLAY)) else { return };
                 self.play_account(&account.name);
                 if self.flow.doing(&account.name) == Doing::SignedOut {
                     self.ctx.act(Action::Page(self.id()));
                 }
-            }
-            view::GROUP_PLAY..view::END => {
-                let Some(group) = widget.groups.get(row(view::GROUP_PLAY)) else { return };
-                self.play_group(&group.name);
             }
             _ => {}
         }
@@ -318,11 +295,7 @@ impl GamePage {
             return self.scroll_by(-delta * view::WHEEL);
         }
         if let Sheet::Form(form) = &mut self.sheet {
-            let accounts = match self.shown.as_ref().map(|v| &v.body) {
-                Some(Body::Form { accounts, .. }) => accounts.as_slice(),
-                _ => &[],
-            };
-            return match form.input(&input, accounts) {
+            return match form.input(&input) {
                 Some(Want::Back) => self.sheet = Sheet::Main,
                 Some(Want::Submit) => self.submit(),
                 Some(Want::Remove) => self.remove(),
@@ -339,13 +312,10 @@ impl GamePage {
     }
 
     fn scroll_by(&mut self, by: f32) {
-        let scroll = match &mut self.sheet {
-            Sheet::Main => &mut self.scroll,
-            Sheet::Form(form) => &mut form.scroll,
-            Sheet::More => return,
-        };
         // `show` keeps it within what there is.
-        *scroll += by;
+        if let Sheet::Main = self.sheet {
+            self.scroll += by;
+        }
     }
 
     fn click(&mut self, id: Id) {
@@ -357,7 +327,6 @@ impl GamePage {
             }
             view::BACK => self.sheet = Sheet::Main,
             view::ADD_ACCOUNT => self.sheet = Sheet::Form(Box::new(Form::new_account())),
-            view::NEW_GROUP => self.sheet = Sheet::Form(Box::new(Form::new_group())),
             view::CHECK_AGAIN => self.flow.check(false),
             view::CHECK_ALL => {
                 self.flow.check(true);
@@ -374,19 +343,9 @@ impl GamePage {
                     self.edit_account(&name);
                 }
             }
-            view::ACCOUNT_PLAY..view::GROUP => {
+            view::ACCOUNT_PLAY..view::END => {
                 if let Some(name) = self.account_at(row(view::ACCOUNT_PLAY)) {
                     self.play_account(&name);
-                }
-            }
-            view::GROUP..view::GROUP_PLAY => {
-                if let Some(group) = self.group_at(row(view::GROUP)) {
-                    self.sheet = Sheet::Form(Box::new(Form::group(&group.name, &group.accounts)));
-                }
-            }
-            view::GROUP_PLAY..view::END => {
-                if let Some(group) = self.group_at(row(view::GROUP_PLAY)) {
-                    self.play_group(&group.name);
                 }
             }
             _ => {}
@@ -408,21 +367,11 @@ impl GamePage {
     /// What the end of an account's row does now.
     fn play_account(&mut self, name: &str) {
         match self.flow.doing(name) {
-            Doing::Nothing => self.flow.play([name], Instant::now()),
-            Doing::Waiting => self.flow.take_back([name]),
+            Doing::Nothing => self.flow.play(name, Instant::now()),
+            Doing::Waiting => self.flow.take_back(name),
             Doing::Playing => self.bring_to_front(name),
             Doing::SignedOut => self.edit_account(name),
             Doing::Starting => {}
-        }
-    }
-
-    fn play_group(&mut self, name: &str) {
-        let Some(group) = self.groups().into_iter().find(|g| g.name == name) else { return };
-        let accounts = group.accounts.iter().map(String::as_str);
-        if accounts.clone().any(|a| self.flow.doing(a) == Doing::Waiting) {
-            self.flow.take_back(accounts);
-        } else {
-            self.flow.play(accounts, Instant::now());
         }
     }
 
@@ -435,11 +384,6 @@ impl GamePage {
 
     fn account_at(&self, row: usize) -> Option<String> {
         Some(self.main()?.accounts.get(row)?.name.clone())
-    }
-
-    fn group_at(&self, row: usize) -> Option<GameGroup> {
-        let name = &self.main()?.groups.get(row)?.name;
-        self.groups().into_iter().find(|g| g.name == *name)
     }
 
     fn edit_account(&mut self, name: &str) {
@@ -461,15 +405,14 @@ impl GamePage {
     /// Whether what the form edits must stay as it is for now.
     fn locked(&self, form: &Form) -> bool {
         let starts = |name: &str| matches!(self.flow.doing(name), Doing::Waiting | Doing::Starting);
-        !form.is_group() && form.existing().is_some_and(starts)
+        form.existing().is_some_and(starts)
     }
 
     fn submit(&mut self) {
-        let taken = match &self.sheet {
-            Sheet::Form(form) if self.locked(form) => return,
-            Sheet::Form(form) if form.is_group() => self.groups().into_iter().map(|g| g.name).collect(),
-            _ => self.account_names(),
-        };
+        if matches!(&self.sheet, Sheet::Form(form) if self.locked(form)) {
+            return;
+        }
+        let taken = self.account_names();
         let words = self.words;
         let Sheet::Form(form) = &mut self.sheet else { return };
         let Some(order) = form.submit(&taken, words) else { return };
@@ -496,23 +439,13 @@ impl GamePage {
                     move |form, result| News::Renamed { form, from, to: account, result },
                 );
             }
-            Order::Group { from, name, accounts } => {
-                let group = GameGroup { game: id.into(), name, accounts };
-                self.change(|games| lists::save_group(games, from.as_deref(), group));
-                self.sheet = Sheet::Main;
-            }
         }
     }
 
     fn remove(&mut self) {
         let Sheet::Form(form) = &self.sheet else { return };
         let Some(name) = form.existing().map(String::from).filter(|_| !self.locked(form)) else { return };
-        let (game, id) = (self.game, self.id());
-        if form.is_group() {
-            self.change(|games| lists::remove_group(games, id, &name));
-            self.sheet = Sheet::Main;
-            return;
-        }
+        let game = self.game;
         let gone = name.clone();
         self.form_work(
             move || cc_play::remove_account(game, &gone),
@@ -555,10 +488,6 @@ impl GamePage {
 
     fn account_names(&self) -> Vec<String> {
         self.accounts().into_iter().map(|a| a.name).collect()
-    }
-
-    fn groups(&self) -> Vec<GameGroup> {
-        self.ctx.config().games.groups.iter().filter(|g| g.game == self.id()).cloned().collect()
     }
 
     fn change(&mut self, change: impl FnOnce(&mut Games)) {
@@ -624,7 +553,6 @@ impl GamePage {
                 });
             }
             Effect::Rest(time) => self.ctx.once(self.timer_id(RESTED), time),
-            Effect::Place { serial, pid, spot } => self.follow(serial, pid, spot),
         }
     }
 
@@ -655,70 +583,6 @@ impl GamePage {
         });
     }
 
-    // Windows of games that are starting.
-
-    fn follow(&mut self, serial: Serial, pid: u32, spot: usize) {
-        let Some(monitor) = primary() else { return };
-        let index = self.index;
-        let news = self.ctx.poster().callback(move |moved: Moved| Msg(index, News::Window(serial, moved)));
-        let watch = match ProcessWindows::watch(pid, news) {
-            Ok(watch) => watch,
-            Err(e) => return log!("cannot place the game's window: {e}"),
-        };
-        let settle = Settle::new(place::spot(monitor.work, spot), Instant::now());
-        self.placing.push(Placing { serial, settle, again: None, _watch: watch });
-        // It may have been faster than we were.
-        if let Some(window) = cc_wins::main_window(pid) {
-            self.put(serial, window);
-        }
-        self.wait_for_windows();
-    }
-
-    fn window(&mut self, serial: Serial, moved: Moved) {
-        if moved.by_user {
-            self.placing.retain(|p| p.serial != serial);
-        } else {
-            self.put(serial, moved.hwnd);
-        }
-        self.wait_for_windows();
-    }
-
-    fn put(&mut self, serial: Serial, window: isize) {
-        let Some(placing) = self.placing.iter_mut().find(|p| p.serial == serial) else { return };
-        // Minimized: there is nothing to place until it comes back.
-        let Some(Bounds { x, y, w, h }) = cc_wins::bounds(window) else { return };
-        let now = Instant::now();
-        placing.again = None;
-        match placing.settle.seen(PxRect::new(x, y, w, h), now) {
-            Do::Place => {
-                let PxRect { x, y, w, h } = placing.settle.target;
-                cc_wins::place(window, Bounds { x, y, w, h });
-            }
-            Do::Later(wait) => placing.again = Some((now + wait, window)),
-            Do::Nothing => {}
-        }
-    }
-
-    fn place_again(&mut self) {
-        let now = Instant::now();
-        self.placing.retain(|p| !p.settle.is_over(now));
-        let due = self.placing.iter().filter_map(|p| p.again.filter(|(at, _)| *at <= now).map(|(_, w)| (p.serial, w)));
-        for (serial, window) in due.collect::<Vec<_>>() {
-            self.put(serial, window);
-        }
-        self.wait_for_windows();
-    }
-
-    /// The timer only runs while there is something to wait for.
-    fn wait_for_windows(&self) {
-        let next =
-            self.placing.iter().map(|p| p.again.map_or(p.settle.ends(), |(at, _)| at.min(p.settle.ends()))).min();
-        match next {
-            Some(at) => self.ctx.once(self.timer_id(PLACE), at.saturating_duration_since(Instant::now())),
-            None => self.ctx.cancel(self.timer_id(PLACE)),
-        }
-    }
-
     // What shows.
 
     /// While the page is closed, only what the overlay lists of it counts.
@@ -734,7 +598,7 @@ impl GamePage {
         if !self.seen && self.widget.is_some() {
             return;
         }
-        let mut view = widget::View::new(&self.flow, &self.accounts(), &self.groups(), self.words, Instant::now());
+        let mut view = widget::View::new(&self.flow, &self.accounts(), self.words, Instant::now());
         self.widget_scroll = self.widget_scroll.round().clamp(0.0, view.max_scroll());
         view.scroll = self.widget_scroll;
         let icon = match &self.rail {
@@ -787,7 +651,7 @@ impl GamePage {
     fn view(&mut self) -> View {
         let body = match &self.sheet {
             Sheet::Main => {
-                let mut main = Main::new(&self.flow, &self.accounts(), &self.groups(), self.words, Instant::now());
+                let mut main = Main::new(&self.flow, &self.accounts(), self.words, Instant::now());
                 main.scroll = self.scroll;
                 if !self.open {
                     self.icon = None;
@@ -797,9 +661,7 @@ impl GamePage {
                 main.icon = self.icon.clone();
                 Body::Main(Box::new(main))
             }
-            Sheet::Form(form) => {
-                Body::Form { form: form.clone(), accounts: self.account_names(), locked: self.locked(form) }
-            }
+            Sheet::Form(form) => Body::Form { form: form.clone(), locked: self.locked(form) },
             Sheet::More => Body::More(More {
                 folder: self.game.folder().map(|f| f.display().to_string()).unwrap_or_default(),
                 installed: self.has_folder,
@@ -809,17 +671,9 @@ impl GamePage {
         let mut view = View { words: self.words, body };
         // Keeps it within what there is, also after that became less.
         let most = view::max_scroll(&view);
-        let fit = |scroll: &mut f32| *scroll = scroll.round().clamp(0.0, most);
-        match (&mut view.body, &mut self.sheet) {
-            (Body::Main(main), _) => {
-                fit(&mut main.scroll);
-                self.scroll = main.scroll;
-            }
-            (Body::Form { form, .. }, Sheet::Form(own)) => {
-                fit(&mut form.scroll);
-                own.scroll = form.scroll;
-            }
-            _ => {}
+        if let Body::Main(main) = &mut view.body {
+            main.scroll = main.scroll.round().clamp(0.0, most);
+            self.scroll = main.scroll;
         }
         view
     }

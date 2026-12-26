@@ -9,8 +9,8 @@ fn names(n: usize) -> Vec<String> {
     (0..n).map(|i| format!("Account {i}")).collect()
 }
 
-/// So many accounts, and a group of all of them if `group` is set. Files are checked if `outdated` is given.
-fn view(n: usize, group: bool, outdated: Option<usize>) -> View {
+/// So many accounts. Files are checked if `outdated` is given.
+fn view(n: usize, outdated: Option<usize>) -> View {
     let mut flow = Flow::new(names(n));
     if let Some(outdated) = outdated {
         flow.check(false);
@@ -21,8 +21,7 @@ fn view(n: usize, group: bool, outdated: Option<usize>) -> View {
     }
     let account = |name| GameAccount { game: "x".into(), name, slot: Some(0) };
     let accounts: Vec<GameAccount> = names(n).into_iter().map(account).collect();
-    let groups = group.then(|| GameGroup { game: "x".into(), name: "All".into(), accounts: names(n) });
-    View::new(&flow, &accounts, groups.as_slice(), WORDS, Instant::now())
+    View::new(&flow, &accounts, WORDS, Instant::now())
 }
 
 /// Draws it and checks that everything clickable is inside and nothing overlaps.
@@ -45,57 +44,44 @@ fn ids(view: &View) -> Vec<Id> {
 }
 
 #[test]
-fn groups_and_accounts_can_be_played() {
-    let v = view(2, true, Some(0));
-    assert_eq!((v.status.as_str(), v.can_check, v.groups[0].about.as_str()), ("Up to date", true, "2 toons"));
-    assert_eq!(v.accounts[0].about, "Toon 1");
-    assert_eq!(v.size(), (WIDTH, 2.0 * PAD_Y + HEAD + 3.0 * (GAP + ROW)));
-    assert_eq!(ids(&v), [SETUP, CHECK_AGAIN, GROUP_PLAY, ACCOUNT_PLAY, ACCOUNT_PLAY + 1]);
+fn accounts_can_be_played() {
+    let v = view(2, Some(0));
+    assert_eq!((v.status.as_str(), v.can_check), ("Up to date", true));
+    assert_eq!(v.size(), (WIDTH, 2.0 * PAD_Y + HEAD + 2.0 * (GAP + ROW)));
+    assert_eq!(ids(&v), [SETUP, CHECK_AGAIN, ACCOUNT_PLAY, ACCOUNT_PLAY + 1]);
 }
 
 #[test]
 fn nothing_is_known_before_the_first_check() {
-    let v = view(1, false, None);
+    let v = view(1, None);
     assert_eq!((v.status.as_str(), v.can_check, v.can_play), (text::CHECK, true, true));
 }
 
 #[test]
 fn an_update_makes_room_for_its_card() {
-    let (without, with) = (view(2, true, Some(0)), view(2, true, Some(3)));
+    let (without, with) = (view(2, Some(0)), view(2, Some(3)));
     assert!(with.size().1 > without.size().1 + 60.0);
     assert!(with.status.is_empty(), "the card says it");
     let hits = areas(&with);
     let y = |id| hits.iter().find(|a| a.0 == id).unwrap().1.y;
-    assert!(y(SETUP) < y(CARD) && y(CARD) < y(GROUP_PLAY));
+    assert!(y(SETUP) < y(CARD) && y(CARD) < y(ACCOUNT_PLAY));
 }
 
 #[test]
 fn without_accounts_there_is_a_way_to_add_one() {
-    let v = view(0, false, None);
+    let v = view(0, None);
     assert!(!v.can_check);
     assert_eq!(ids(&v), [SETUP, ADD_ACCOUNT]);
 }
 
 #[test]
 fn many_accounts_scroll() {
-    let mut v = view(30, true, Some(0));
+    let mut v = view(30, Some(0));
     assert_eq!(v.size().1, 2.0 * PAD_Y + HEAD + MOST_ROWS * (GAP + ROW));
-    assert_eq!(ids(&v).last(), Some(&(ACCOUNT_PLAY + 5)));
+    assert_eq!(ids(&v).last(), Some(&(ACCOUNT_PLAY + 6)));
     v.scroll = v.max_scroll();
     let hits = areas(&v);
     assert_eq!(hits.last().unwrap().0, ACCOUNT_PLAY + 29);
     assert!(hits.last().unwrap().1.h == 28.0, "all of the last button shows");
-    assert_eq!(view(5, true, Some(0)).max_scroll(), 0.0);
-}
-
-#[test]
-fn a_group_shows_what_its_accounts_do() {
-    let mut flow = Flow::new(names(2));
-    let group = GameGroup { game: "x".into(), name: "All".into(), accounts: names(2) };
-    let of = |flow: &Flow| GroupPlay::of(flow, &group);
-    assert_eq!(of(&flow), (GroupPlay::Play, 0));
-    flow.play(["Account 0", "Account 1"], Instant::now());
-    assert_eq!(of(&flow), (GroupPlay::Waiting, 0));
-    let nobody = GameGroup { accounts: Vec::new(), ..group };
-    assert_eq!(GroupPlay::of(&flow, &nobody), (GroupPlay::Nobody, 0));
+    assert_eq!(view(6, Some(0)).max_scroll(), 0.0);
 }

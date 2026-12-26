@@ -2,7 +2,6 @@
 //! [`Effect`]s say what has to be done, and whoever does it reports back with the number that came with it, so an old
 //! answer cannot change a new state.
 
-use crate::place;
 use crate::rate::Rate;
 use cc_play::{Check, Error, Progress, Status};
 use std::time::{Duration, Instant};
@@ -37,12 +36,6 @@ pub enum Effect {
     },
     /// Call [`Flow::rested`] after this long.
     Rest(Duration),
-    /// Put the window of this process in its place.
-    Place {
-        serial: Serial,
-        pid: u32,
-        spot: usize,
-    },
 }
 
 /// What a check brings back.
@@ -111,7 +104,6 @@ pub enum Doing {
 struct Started {
     serial: Serial,
     account: String,
-    spot: usize,
     /// Ended before we heard that it had started.
     over: bool,
 }
@@ -121,7 +113,6 @@ struct Player {
     serial: Serial,
     account: String,
     pid: u32,
-    spot: usize,
 }
 
 #[derive(Debug)]
@@ -254,22 +245,19 @@ impl Flow {
         }
     }
 
-    /// Starts these accounts one after the other, after whatever has to happen before. Those that already play, wait
-    /// or have to sign in are skipped.
-    pub fn play<'a>(&mut self, accounts: impl IntoIterator<Item = &'a str>, now: Instant) {
+    /// Starts this account after whatever has to happen before, and after those that already wait. Nothing happens if it
+    /// already plays, waits or has to sign in.
+    pub fn play(&mut self, account: &str, now: Instant) {
         self.dismiss();
-        for name in accounts {
-            if self.accounts.iter().any(|a| a == name) && self.doing(name) == Doing::Nothing {
-                self.wanted.push(name.to_string());
-            }
+        if self.accounts.iter().any(|a| a == account) && self.doing(account) == Doing::Nothing {
+            self.wanted.push(account.to_string());
         }
         self.go_on(now);
     }
 
-    /// These no longer wait.
-    pub fn take_back<'a>(&mut self, accounts: impl IntoIterator<Item = &'a str>) {
-        let names: Vec<&str> = accounts.into_iter().collect();
-        self.wanted.retain(|w| !names.contains(&w.as_str()));
+    /// It no longer waits.
+    pub fn take_back(&mut self, account: &str) {
+        self.wanted.retain(|w| w != account);
     }
 
     /// The user has read why somebody did not start.
@@ -399,13 +387,10 @@ impl Flow {
 
     /// With the process id, if it worked.
     pub fn started(&mut self, serial: Serial, result: cc_play::Result<u32>) {
-        let Some(Started { account, spot, over, .. }) = self.starting.take_if(|s| s.serial == serial) else { return };
+        let Some(Started { account, over, .. }) = self.starting.take_if(|s| s.serial == serial) else { return };
         match result {
             Ok(_) if over => self.failed.push((account, "The game ended right away".into())),
-            Ok(pid) => {
-                self.playing.push(Player { serial, account, pid, spot });
-                self.effects.push(Effect::Place { serial, pid, spot });
-            }
+            Ok(pid) => self.playing.push(Player { serial, account, pid }),
             Err(why) => {
                 if why == Error::SignedOut {
                     self.sign_out(&account);
@@ -551,9 +536,8 @@ impl Flow {
             self.cleared = true;
         }
         let account = self.wanted.remove(0);
-        let taken: Vec<usize> = self.playing.iter().map(|p| p.spot).collect();
-        let (serial, spot) = (self.number(), place::free(&taken));
-        self.starting = Some(Started { serial, account: account.clone(), spot, over: false });
+        let serial = self.number();
+        self.starting = Some(Started { serial, account: account.clone(), over: false });
         self.effects.push(Effect::Start { serial, account });
     }
 }

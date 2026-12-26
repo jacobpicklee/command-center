@@ -1,7 +1,7 @@
 //! Pictures of every state, with invented names: `cargo run -p cc-games --example shots`
 
 use cc_core::theme::{BASE, MANTLE, RADIUS};
-use cc_core::{Bitmap, Canvas, GameAccount, GameGroup, Id, Image, Page, Rect, Result, Widget, shot};
+use cc_core::{Bitmap, Canvas, GameAccount, Id, Image, Page, Rect, Result, Widget, shot};
 use cc_games::flow::{Effect, Flow, Look, Serial, Updated};
 use cc_games::form::{Field, Form};
 use cc_games::text::Words;
@@ -45,10 +45,6 @@ fn all() -> Vec<String> {
     ACCOUNTS.iter().map(|(name, _)| name.to_string()).collect()
 }
 
-fn cats() -> GameGroup {
-    GameGroup { game: String::new(), name: "CATS".into(), accounts: all() }
-}
-
 fn files(outdated: usize, bytes: u64) -> Look {
     let file = GameFile { path: "a.dat".into(), sha1: [0; 20], url: String::new() };
     let check = Check { files: 76, outdated: vec![file; outdated], bytes };
@@ -80,6 +76,10 @@ fn checked(look: Look) -> Flow {
     flow
 }
 
+fn play_all(flow: &mut Flow, now: Instant) {
+    ACCOUNTS.iter().for_each(|(name, _)| flow.play(name, now));
+}
+
 /// The number of the work that was just asked for.
 fn serial(flow: &mut Flow) -> Serial {
     let last = flow.take_effects().into_iter().next_back();
@@ -89,8 +89,8 @@ fn serial(flow: &mut Flow) -> Serial {
     }
 }
 
-fn main_view(flow: &Flow, accounts: &[GameAccount], groups: &[GameGroup]) -> View {
-    let mut main = Main::new(flow, accounts, groups, WORDS, Instant::now());
+fn main_view(flow: &Flow, accounts: &[GameAccount]) -> View {
+    let mut main = Main::new(flow, accounts, WORDS, Instant::now());
     let icon = Image::from_bytes(cc_play::GAMES[0].icon(), 64).and_then(|i| Bitmap::new(&i));
     main.icon = icon.ok();
     View { words: WORDS, body: Body::Main(Box::new(main)) }
@@ -103,8 +103,8 @@ fn four() -> Vec<GameAccount> {
 
 /// The page and the widget in this state.
 fn page(name: &str, hover: Option<Id>, flow: &Flow) -> Result<()> {
-    save(name, hover, &main_view(flow, &four(), &[cats()]))?;
-    save_widget(name, hover, &widget::View::new(flow, &four(), &[cats()], WORDS, Instant::now()))
+    save(name, hover, &main_view(flow, &four()))?;
+    save_widget(name, hover, &widget::View::new(flow, &four(), WORDS, Instant::now()))
 }
 
 fn save_widget(name: &str, hover: Option<Id>, view: &widget::View) -> Result<()> {
@@ -123,7 +123,6 @@ fn main_pages() -> Result<()> {
     page("ready", None, &ready)?;
     page("ready-hover-play", Some(view::ACCOUNT_PLAY + 1), &ready)?;
     page("ready-hover-account", Some(view::ACCOUNT + 1), &ready)?;
-    page("ready-hover-group", Some(view::GROUP), &ready)?;
     page("ready-hover-check", Some(view::CHECK_AGAIN), &ready)?;
     let unknown = Flow::new(all());
     page("unknown", Some(widget::SETUP), &unknown)?;
@@ -134,15 +133,14 @@ fn main_pages() -> Result<()> {
 
     let mut flow = checked(files(5, 486 * MB));
     page("update", None, &flow)?;
-    flow.play(ACCOUNTS.map(|a| a.0), now);
+    play_all(&mut flow, now);
     let update = serial(&mut flow);
-    flow.take_back([ACCOUNTS[3].0]);
+    flow.take_back(ACCOUNTS[3].0);
     for s in 0..3 {
         let step = Progress::Downloading { done: 2, of: 5, bytes: (130 + s * 41) * MB, of_bytes: 486 * MB };
         flow.progress(update, step, now + Duration::from_secs(s));
     }
     page("updating", None, &flow)?;
-    page("updating-hover-waiting", Some(view::GROUP_PLAY), &flow)?;
     page("updating-hover-row", Some(view::ACCOUNT_PLAY + 1), &flow)?;
     flow.progress(update, Progress::Installing, now);
     page("moving", None, &flow)?;
@@ -157,16 +155,16 @@ fn main_pages() -> Result<()> {
     page("stopping", None, &flow)?;
 
     let mut flow = checked(files(0, 0));
-    flow.play(ACCOUNTS.map(|a| a.0), now);
+    play_all(&mut flow, now);
     let first = serial(&mut flow);
     page("starting", None, &flow)?;
     flow.started(first, Ok(1));
     flow.rested(now);
     let second = serial(&mut flow);
     flow.started(second, Ok(2));
-    flow.take_back(ACCOUNTS.map(|a| a.0));
+    ACCOUNTS.iter().for_each(|(name, _)| flow.take_back(name));
     page("running", None, &flow)?;
-    flow.play([ACCOUNTS[2].0], now);
+    flow.play(ACCOUNTS[2].0, now);
     flow.rested(now);
     let third = serial(&mut flow);
     flow.started(third, Err(Error::SignedOut));
@@ -187,8 +185,8 @@ fn main_pages() -> Result<()> {
     page("closed", None, &flow)?;
 
     let (flow, _) = opened(Vec::new(), Ok(online()));
-    save_widget("empty", None, &widget::View::new(&flow, &[], &[], WORDS, now))?;
-    save("empty", None, &main_view(&flow, &[], &[]))
+    save_widget("empty", None, &widget::View::new(&flow, &[], WORDS, now))?;
+    save("empty", None, &main_view(&flow, &[]))
 }
 
 /// Very many, and very long.
@@ -197,13 +195,12 @@ fn crowded() -> Result<()> {
     let mut accounts = four();
     accounts.extend((1..20).map(|i| GameAccount { game: String::new(), name: format!("{long} {i}"), slot: Some(5) }));
     let names: Vec<String> = accounts.iter().map(|a| a.name.clone()).collect();
-    let (mut flow, check) = opened(names.clone(), Ok(Status { version: long.repeat(3), ..online() }));
+    let (mut flow, check) = opened(names, Ok(Status { version: long.repeat(3), ..online() }));
     let sentence = "Something that takes far more words to explain than anybody would want to read. ";
     flow.checked(check, Look { result: Err(Error::Failed(sentence.repeat(5))), ..files(0, 0) }, Instant::now());
-    let groups = [cats(), GameGroup { name: long.repeat(2), accounts: names, ..cats() }];
-    let mut view = main_view(&flow, &accounts, &groups);
+    let mut view = main_view(&flow, &accounts);
     save("many", None, &view)?;
-    let mut small = widget::View::new(&flow, &accounts, &groups, WORDS, Instant::now());
+    let mut small = widget::View::new(&flow, &accounts, WORDS, Instant::now());
     save_widget("many", None, &small)?;
     small.scroll = small.max_scroll();
     save_widget("many-scrolled", None, &small)?;
@@ -215,34 +212,26 @@ fn crowded() -> Result<()> {
 }
 
 fn forms() -> Result<()> {
-    let form = |name: &str, hover, form: Form, accounts: Vec<String>, locked| {
-        save(name, hover, &View { words: WORDS, body: Body::Form { form: Box::new(form), accounts, locked } })
+    let form = |name: &str, hover, form: Form, locked| {
+        save(name, hover, &View { words: WORDS, body: Body::Form { form: Box::new(form), locked } })
     };
     let mut add = Form::new_account();
-    form("add-empty", None, add.clone(), all(), false)?;
+    form("add-empty", None, add.clone(), false)?;
     add.user.set("marigold");
-    form("add-hint", None, add.clone(), all(), false)?;
+    form("add-hint", None, add.clone(), false)?;
     add.password.set("0123456789");
     add.name.set("Marigold");
     add.focus = Field::Password;
-    form("add", None, add.clone(), all(), false)?;
-    form("add-busy", None, Form { busy: Some(1), ..add.clone() }, all(), false)?;
+    form("add", None, add.clone(), false)?;
+    form("add-busy", None, Form { busy: Some(1), ..add.clone() }, false)?;
     add.failed("Confirm the new device in the e-mail that Corporate Clash has sent you, and try again.".into());
-    form("add-failed", None, add, all(), false)?;
+    form("add-failed", None, add, false)?;
 
-    form("sign-in", None, Form::sign_in("Hazel"), all(), false)?;
+    form("sign-in", None, Form::sign_in("Hazel"), false)?;
     let edit = Form::account("Hazel", None, WORDS);
-    form("edit", None, edit.clone(), all(), false)?;
-    form("edit-sure", None, Form { sure: true, ..edit.clone() }, all(), false)?;
-    form("edit-locked", None, edit, all(), true)?;
-
-    let picked = [ACCOUNTS[2].0, ACCOUNTS[0].0].map(String::from);
-    form("group", Some(view::PICK + 1), Form::group("CATS", &picked), all(), false)?;
-    let many: Vec<String> = (1..30).map(|i| format!("Somebody {i}")).collect();
-    let mut crowd = Form::group("Everybody", &many[..6]);
-    crowd.error = "There is already one called Everybody".into();
-    crowd.scroll = 60.0;
-    form("group-many", None, crowd, many, false)?;
+    form("edit", None, edit.clone(), false)?;
+    form("edit-sure", None, Form { sure: true, ..edit.clone() }, false)?;
+    form("edit-locked", None, edit, true)?;
 
     let folder = r"C:\Users\somebody\AppData\Local\Corporate Clash".to_string();
     let more =

@@ -59,16 +59,12 @@ fn checked(outdated: usize, now: Instant) -> Flow {
 }
 
 /// Starts `name`, which has to be next.
-fn starts(f: &mut Flow, name: &str, pid: u32) -> (Serial, usize) {
+fn starts(f: &mut Flow, name: &str, pid: u32) -> Serial {
     let (serial, who) = starting(f);
     assert_eq!((who.as_str(), f.doing(name)), (name, Doing::Starting));
     f.started(serial, Ok(pid));
     assert_eq!((f.doing(name), f.pid_of(name)), (Doing::Playing, Some(pid)));
-    let spot = f.take_effects().into_iter().find_map(|e| match e {
-        Effect::Place { serial: s, pid: p, spot } if s == serial && p == pid => Some(spot),
-        _ => None,
-    });
-    (serial, spot.expect("a place"))
+    serial
 }
 
 #[test]
@@ -156,7 +152,7 @@ fn signing_in_while_the_page_is_closed_checks_nothing() {
 fn play_starts_at_once_after_a_recent_check() {
     let now = Instant::now();
     let mut f = checked(0, now);
-    f.play([A], now + Duration::from_secs(299));
+    f.play(A, now + Duration::from_secs(299));
     starts(&mut f, A, 7);
     assert_eq!(f.take_effects(), []);
 }
@@ -166,7 +162,7 @@ fn play_checks_first_if_the_last_one_is_old() {
     let now = Instant::now();
     let mut f = checked(0, now);
     let later = now + Duration::from_secs(300);
-    f.play([A], later);
+    f.play(A, later);
     let (serial, _) = checking(&mut f);
     assert_eq!(f.doing(A), Doing::Waiting);
     f.checked(serial, look(Ok(found(0))), later);
@@ -179,7 +175,7 @@ fn play_joins_the_check_that_is_going_on() {
     let mut f = flow();
     f.opened();
     let (serial, _) = checking(&mut f);
-    f.play([B], now);
+    f.play(B, now);
     f.closed(false);
     assert_eq!(f.take_effects(), [], "neither a second check nor an end to this one");
     f.checked(serial, look(Ok(found(0))), now);
@@ -190,7 +186,9 @@ fn play_joins_the_check_that_is_going_on() {
 fn play_updates_and_then_starts() {
     let now = Instant::now();
     let mut f = checked(3, now);
-    f.play([A, B], now);
+    for name in [A, B] {
+        f.play(name, now);
+    }
     let serial = updating(&mut f);
     assert!(f.is_updating());
     assert_eq!((f.doing(A), f.doing(B)), (Doing::Waiting, Doing::Waiting));
@@ -209,9 +207,11 @@ fn play_during_an_update_waits_and_can_be_taken_back() {
     let mut f = checked(3, now);
     f.update();
     let serial = updating(&mut f);
-    f.play([A, B, C], now);
-    f.play([B], now);
-    f.take_back([A]);
+    for name in [A, B, C] {
+        f.play(name, now);
+    }
+    f.play(B, now);
+    f.take_back(A);
     assert_eq!((f.doing(A), f.doing(B), f.doing(C)), (Doing::Nothing, Doing::Waiting, Doing::Waiting));
     f.updated(serial, Updated::Done, now);
     starts(&mut f, B, 7);
@@ -225,7 +225,7 @@ fn play_during_an_update_waits_and_can_be_taken_back() {
 fn cancelling_an_update() {
     let now = Instant::now();
     let mut f = checked(3, now);
-    f.play([A], now);
+    f.play(A, now);
     let serial = updating(&mut f);
     f.cancel_update();
     f.cancel_update();
@@ -248,7 +248,7 @@ fn play_while_a_cancelled_update_ends_starts_it_again() {
     f.update();
     let serial = updating(&mut f);
     f.cancel_update();
-    f.play([A], now);
+    f.play(A, now);
     f.take_effects();
     f.updated(serial, Updated::Failed(Error::Stopped), now);
     updating(&mut f);
@@ -270,7 +270,7 @@ fn installing_cannot_be_cancelled() {
 fn a_failed_update_does_not_start_an_old_game() {
     let now = Instant::now();
     let mut f = checked(3, now);
-    f.play([A], now);
+    f.play(A, now);
     let serial = updating(&mut f);
     f.updated(serial, Updated::Failed(Error::Failed("12 MB are missing".into())), now);
     assert_eq!(f.take_effects(), []);
@@ -306,7 +306,7 @@ fn after_a_failed_update_the_list_is_not_trusted() {
     assert_eq!(f.take_effects(), []);
 
     let mut f = fails();
-    f.play([A], now);
+    f.play(A, now);
     let (serial, _) = checking(&mut f);
     f.checked(serial, look(Ok(found(0))), now);
     starts(&mut f, A, 7);
@@ -317,7 +317,7 @@ fn a_running_game_is_not_updated() {
     let now = Instant::now();
     // Started by somebody else, as the check saw.
     let mut f = flow();
-    f.play([A], now);
+    f.play(A, now);
     let (serial, _) = checking(&mut f);
     f.checked(serial, Look { installed: true, running: true, result: Ok(found(3)) }, now);
     starts(&mut f, A, 7);
@@ -325,12 +325,12 @@ fn a_running_game_is_not_updated() {
     f.update();
     assert_eq!(f.take_effects(), []);
     // One of ours plays: the next one needs no check, even a day later.
-    f.play([B], now + Duration::from_secs(86_400));
+    f.play(B, now + Duration::from_secs(86_400));
     starts(&mut f, B, 8);
 
     // Started by somebody else after the check.
     let mut f = checked(3, now);
-    f.play([A], now);
+    f.play(A, now);
     let serial = updating(&mut f);
     f.updated(serial, Updated::Running, now);
     starts(&mut f, A, 7);
@@ -347,11 +347,11 @@ fn a_running_game_is_not_updated() {
 fn playing_needs_no_check_even_while_one_goes_on() {
     let now = Instant::now();
     let mut f = checked(0, now);
-    f.play([A], now);
+    f.play(A, now);
     starts(&mut f, A, 7);
     f.opened();
     checking(&mut f);
-    f.play([B], now);
+    f.play(B, now);
     starts(&mut f, B, 8);
 }
 
@@ -359,7 +359,7 @@ fn playing_needs_no_check_even_while_one_goes_on() {
 fn a_failed_check_is_only_told_if_starting_fails_too() {
     let now = Instant::now();
     let mut f = flow();
-    f.play([A], now);
+    f.play(A, now);
     let (serial, _) = checking(&mut f);
     f.checked(serial, look(failed("offline")), now);
     assert_eq!(f.trouble(), None);
@@ -368,7 +368,7 @@ fn a_failed_check_is_only_told_if_starting_fails_too() {
     assert_eq!(f.failed(), [(A.to_string(), "no answer".to_string())]);
     assert_eq!(f.unchecked(), Some("offline"));
     // The next try checks again.
-    f.play([A], now);
+    f.play(A, now);
     assert!(f.failed().is_empty());
     let (serial, _) = checking(&mut f);
     assert_eq!(f.unchecked(), None);
@@ -380,7 +380,7 @@ fn a_failed_check_is_only_told_if_starting_fails_too() {
 fn a_failed_check_without_a_game_or_without_play() {
     let now = Instant::now();
     let mut f = flow();
-    f.play([A], now);
+    f.play(A, now);
     let (serial, _) = checking(&mut f);
     f.checked(serial, Look { installed: false, running: false, result: failed("offline") }, now);
     assert_eq!((f.trouble(), f.doing(A)), (Some(&Trouble::Check("offline".into())), Doing::Nothing));
@@ -396,7 +396,7 @@ fn a_failed_check_without_a_game_or_without_play() {
 fn not_installed() {
     let now = Instant::now();
     let mut f = flow();
-    f.play([A], now);
+    f.play(A, now);
     let (serial, _) = checking(&mut f);
     f.checked(serial, Look { installed: false, running: false, result: Ok(found(76)) }, now);
     assert_eq!((f.take_effects(), f.doing(A)), (vec![], Doing::Nothing), "Play does not load the whole game");
@@ -404,76 +404,79 @@ fn not_installed() {
     f.update();
     let serial = updating(&mut f);
     assert!(f.can_play(), "waits for the installation");
-    f.play([A], now);
+    f.play(A, now);
     f.updated(serial, Updated::Done, now);
     assert_eq!(f.installed(), Some(true));
     starts(&mut f, A, 7);
 }
 
 #[test]
-fn a_group_starts_in_order_with_a_pause() {
+fn several_start_in_the_order_of_the_clicks_with_a_pause() {
     let now = Instant::now();
     let mut f = checked(0, now);
-    f.play([C, A, D, B], now);
+    for name in [C, A, D, B] {
+        f.play(name, now);
+    }
     for (i, name) in [C, A, D, B].into_iter().enumerate() {
-        let (_, spot) = starts(&mut f, name, 10 + i as u32);
-        assert_eq!(spot, i, "each in its corner");
+        starts(&mut f, name, 10 + i as u32);
         if i < 3 {
-            assert_eq!(f.take_effects(), [], "not at once");
+            assert_eq!(f.take_effects(), [Effect::Rest(Duration::from_secs(2))], "not at once");
             f.rested(now);
         }
     }
-    assert_eq!(f.playing(), 4);
+    assert_eq!((f.playing(), f.take_effects()), (4, vec![]));
 }
 
 #[test]
 fn the_pause_is_asked_for_and_kept() {
     let now = Instant::now();
     let mut f = checked(0, now);
-    f.play([A, B], now);
+    for name in [A, B] {
+        f.play(name, now);
+    }
     let (serial, _) = starting(&mut f);
     f.started(serial, Ok(7));
     assert_eq!(f.take_effects().last(), Some(&Effect::Rest(Duration::from_secs(2))));
-    f.play([C], now);
+    f.play(C, now);
     assert_eq!(f.take_effects(), []);
     f.rested(now);
     starts(&mut f, B, 8);
 }
 
 #[test]
-fn a_group_skips_who_plays_and_fills_the_free_corners() {
+fn who_plays_already_is_skipped() {
     let now = Instant::now();
     let mut f = checked(0, now);
-    f.play([A, B], now);
-    let (first, _) = starts(&mut f, A, 1);
-    f.rested(now);
+    f.play(A, now);
+    let first = starts(&mut f, A, 1);
+    f.play(B, now);
     starts(&mut f, B, 2);
     f.ended(first);
     assert_eq!(f.doing(A), Doing::Nothing);
-    f.play([A, B, C], now);
-    assert_eq!(starts(&mut f, A, 3).1, 0, "the corner that became free");
-    f.rested(now);
-    assert_eq!(starts(&mut f, C, 4).1, 2);
-    f.rested(now);
+    f.play(A, now);
+    starts(&mut f, A, 3);
+    f.play(B, now);
     assert_eq!(f.take_effects(), []);
 }
 
 #[test]
-fn one_that_fails_does_not_stop_the_group() {
+fn one_that_fails_does_not_stop_the_others() {
     let now = Instant::now();
     let mut f = checked(0, now);
-    f.play([A, B, C], now);
+    for name in [A, B, C] {
+        f.play(name, now);
+    }
     let (serial, _) = starting(&mut f);
     f.started(serial, failed("banned"));
     f.rested(now + Duration::from_secs(3600));
     let (serial, name) = starting(&mut f);
-    assert_eq!(name, B, "no new check in the middle of a group");
+    assert_eq!(name, B, "no new check in between");
     f.started(serial, Err(Error::SignedOut));
     f.rested(now);
-    assert_eq!(starts(&mut f, C, 3).1, 0);
+    starts(&mut f, C, 3);
     assert_eq!(f.failed().len(), 2);
     assert_eq!(f.doing(B), Doing::SignedOut);
-    f.play([B], now);
+    f.play(B, now);
     assert_eq!(f.take_effects(), [], "has to sign in first");
     f.signed_in(B);
     assert_eq!(f.doing(B), Doing::Nothing);
@@ -483,7 +486,7 @@ fn one_that_fails_does_not_stop_the_group() {
 fn a_game_that_ends_before_it_counts_as_started() {
     let now = Instant::now();
     let mut f = checked(0, now);
-    f.play([A], now);
+    f.play(A, now);
     let (serial, _) = starting(&mut f);
     f.ended(serial);
     f.started(serial, Ok(7));
@@ -495,7 +498,7 @@ fn a_game_that_ends_before_it_counts_as_started() {
 fn the_next_account_checks_if_the_first_is_signed_out() {
     let now = Instant::now();
     let mut f = flow();
-    f.play([B], now);
+    f.play(B, now);
     let (serial, first) = checking(&mut f);
     assert_eq!(first, A);
     f.checked(serial, look(Err(Error::SignedOut)), now);
@@ -517,7 +520,9 @@ fn nobody_is_signed_in() {
         f.checked(serial, look(Err(Error::SignedOut)), now);
     }
     assert_eq!((f.take_effects(), f.trouble()), (vec![], Some(&Trouble::SignedOut)));
-    f.play([A, B], now);
+    for name in [A, B] {
+        f.play(name, now);
+    }
     assert_eq!(f.take_effects(), []);
     f.opened();
     assert!(matches!(f.take_effects()[..], [Effect::Status(_)]));
@@ -534,7 +539,9 @@ fn accounts_come_go_and_change_names() {
     let mut f = checked(3, now);
     f.update();
     let serial = updating(&mut f);
-    f.play([A, B, C], now);
+    for name in [A, B, C] {
+        f.play(name, now);
+    }
     f.renamed(A, "alder");
     f.set_accounts(["alder", C].map(String::from).to_vec());
     assert_eq!((f.doing("alder"), f.doing(B), f.doing(C)), (Doing::Waiting, Doing::Nothing, Doing::Waiting));
@@ -545,7 +552,7 @@ fn accounts_come_go_and_change_names() {
     f.started(serial, Ok(7));
     f.renamed(A, "aspen");
     assert_eq!(f.doing("aspen"), Doing::Playing);
-    f.play(["nobody"], now);
+    f.play("nobody", now);
     assert_eq!(f.doing("nobody"), Doing::Nothing);
 }
 

@@ -1,8 +1,8 @@
-//! Adding and editing accounts and groups: what was typed, and what is wrong with it.
+//! Adding and editing accounts: what was typed, and what is wrong with it.
 
 use crate::flow::Serial;
 use crate::text::Words;
-use crate::view::{BACK, FIELD, PICK, REMOVE, SAVE, SLOT};
+use crate::view::{ACCOUNT, BACK, FIELD, REMOVE, SAVE, SLOT};
 use cc_core::{Button, Id, Input, TextField};
 
 const TAB: u16 = 0x09;
@@ -17,8 +17,6 @@ pub enum Kind {
     /// The token of this account is no longer valid.
     SignIn(String),
     Account(String),
-    NewGroup,
-    Group(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,9 +35,6 @@ pub struct Form {
     pub focus: Field,
     /// Which character, counted from 0. The one after the last means to ask in the game.
     pub slot: usize,
-    /// The accounts of a group, in the order they start.
-    pub picked: Vec<String>,
-    pub scroll: f32,
     pub error: String,
     /// The work that has to end before anything else happens.
     pub busy: Option<Serial>,
@@ -60,7 +55,6 @@ pub enum Want {
 pub enum Order {
     SignIn { name: String, user: String, password: String, slot: Option<u8>, new: bool },
     Account { from: String, to: String, slot: Option<u8> },
-    Group { from: Option<String>, name: String, accounts: Vec<String> },
 }
 
 impl Form {
@@ -72,8 +66,6 @@ impl Form {
             name: TextField::default(),
             focus: Field::Name,
             slot: 0,
-            picked: Vec::new(),
-            scroll: 0.0,
             error: String::new(),
             busy: None,
             sure: false,
@@ -97,23 +89,12 @@ impl Form {
         form
     }
 
-    pub fn new_group() -> Form {
-        Form::new(Kind::NewGroup)
-    }
-
-    pub fn group(name: &str, accounts: &[String]) -> Form {
-        let mut form = Form::new(Kind::Group(name.into()));
-        form.name.set(name);
-        form.picked = accounts.to_vec();
-        form
-    }
-
     /// Never empty.
     pub fn fields(&self) -> &'static [Field] {
         match self.kind {
             Kind::NewAccount => &[Field::User, Field::Password, Field::Name],
             Kind::SignIn(_) => &[Field::User, Field::Password],
-            _ => &[Field::Name],
+            Kind::Account(_) => &[Field::Name],
         }
     }
 
@@ -125,26 +106,21 @@ impl Form {
         }
     }
 
-    pub fn is_group(&self) -> bool {
-        matches!(self.kind, Kind::NewGroup | Kind::Group(_))
-    }
-
     /// What is being edited, if it exists already.
     pub fn existing(&self) -> Option<&str> {
         match &self.kind {
-            Kind::SignIn(name) | Kind::Account(name) | Kind::Group(name) => Some(name),
-            Kind::NewAccount | Kind::NewGroup => None,
+            Kind::SignIn(name) | Kind::Account(name) => Some(name),
+            Kind::NewAccount => None,
         }
     }
 
-    /// `accounts` are those a group can pick from, in the order they are shown.
-    pub fn input(&mut self, input: &Input, accounts: &[String]) -> Option<Want> {
+    pub fn input(&mut self, input: &Input) -> Option<Want> {
         match *input {
             Input::Key { vk: ESC, .. } | Input::Click { id: BACK, button: Button::Left, .. } => {
                 return Some(Want::Back);
             }
             _ if self.busy.is_some() => {}
-            Input::Click { id, button: Button::Left, .. } => return self.click(id, accounts),
+            Input::Click { id, button: Button::Left, .. } => return self.click(id),
             Input::Key { vk: TAB, shift, .. } => self.next(shift),
             Input::Key { vk: ENTER, .. } => return Some(Want::Submit),
             Input::Key { .. } | Input::Char(_) => {
@@ -163,7 +139,7 @@ impl Form {
         None
     }
 
-    fn click(&mut self, id: Id, accounts: &[String]) -> Option<Want> {
+    fn click(&mut self, id: Id) -> Option<Want> {
         let sure = std::mem::take(&mut self.sure);
         match id {
             SAVE => return Some(Want::Submit),
@@ -174,15 +150,7 @@ impl Form {
                     self.focus = field;
                 }
             }
-            SLOT..PICK => self.slot = (id - SLOT) as usize,
-            PICK.. => {
-                let name = accounts.get((id - PICK) as usize)?;
-                match self.picked.iter().position(|p| p == name) {
-                    Some(i) => drop(self.picked.remove(i)),
-                    None => self.picked.push(name.clone()),
-                }
-                self.error.clear();
-            }
+            SLOT..ACCOUNT => self.slot = (id - SLOT) as usize,
             _ => {}
         }
         None
@@ -195,8 +163,8 @@ impl Form {
         self.focus = fields[(at + step) % fields.len()];
     }
 
-    /// What to do now, or `None` after pointing at what is missing or wrong. `taken` are the names of every account,
-    /// or of every group. The password is gone from the form afterwards.
+    /// What to do now, or `None` after pointing at what is missing or wrong. `taken` are the names of every account.
+    /// The password is gone from the form afterwards.
     pub fn submit(&mut self, taken: &[String], words: Words) -> Option<Order> {
         let empty = |f: &Field| self.field(*f).text().trim().is_empty();
         if let Some(&field) = self.fields().iter().find(|f| **f != Field::Name && empty(f)) {
@@ -217,12 +185,6 @@ impl Form {
             Kind::NewAccount => Some(self.login(name, slot, true)),
             Kind::SignIn(name) => Some(self.login(name, slot, false)),
             Kind::Account(from) => Some(Order::Account { from, to: name, slot }),
-            Kind::NewGroup | Kind::Group(_) if self.picked.is_empty() => {
-                self.error = "Pick at least one account".into();
-                None
-            }
-            Kind::NewGroup => Some(Order::Group { from: None, name, accounts: self.picked.clone() }),
-            Kind::Group(from) => Some(Order::Group { from: Some(from), name, accounts: self.picked.clone() }),
         }
     }
 
@@ -238,7 +200,7 @@ impl Form {
             Some("It needs a name".into())
         } else if name.chars().count() > LONGEST_NAME {
             Some(format!("A name has at most {LONGEST_NAME} letters"))
-        } else if name.contains(':') && !self.is_group() {
+        } else if name.contains(':') {
             // Credential Manager gets it as part of `command-center:<game>:<name>`.
             Some("A name cannot contain a colon".into())
         } else if others.any(|t| same(t, name)) {

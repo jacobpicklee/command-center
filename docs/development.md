@@ -91,7 +91,6 @@ and the defaults are used.
 | `[[widgets.places]]` `id`, `x`, `y` | Top left corner of a widget on the desktop, in physical pixels |
 | `[music]` `soloist` | Full path of `soloist.exe`, or its name if it is on `PATH` |
 | `[[games.accounts]]` `game`, `name`, `slot` | Accounts. `slot` is the character to start with, counted from 0 |
-| `[[games.groups]]` `game`, `name`, `accounts` | Accounts that start together, in this order |
 
 In `%LOCALAPPDATA%\command-center`:
 

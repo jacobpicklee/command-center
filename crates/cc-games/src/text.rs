@@ -33,7 +33,7 @@ pub struct CardButton {
     pub on: bool,
 }
 
-/// The box above the lists: something goes on, or something needs the user.
+/// The box above the list: something goes on, or something needs the user.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Card {
     pub title: String,
@@ -206,41 +206,13 @@ pub fn foot(flow: &Flow, now: Instant) -> (String, bool) {
 }
 
 /// What stands beside an account's name.
-pub fn account(doing: Doing, slot: Option<u8>, words: Words) -> String {
-    match (doing, slot) {
-        (Doing::Playing, _) => "playing".into(),
-        (Doing::Starting, _) => "starting".into(),
-        (Doing::Waiting, _) => "waiting".into(),
-        (Doing::SignedOut, _) => "signed out".into(),
-        (Doing::Nothing, Some(slot)) => format!("{} {}", words.character, u32::from(slot) + 1),
-        (Doing::Nothing, None) => "pick in game".into(),
-    }
-}
-
-pub fn group(accounts: usize, playing: usize, words: Words) -> String {
-    let all = count(accounts, words.character);
-    match accounts {
-        0 => "No accounts yet".into(),
-        _ if playing > 0 => format!("{playing} of {all} playing"),
-        1 => all,
-        2 | 3 => format!("{all}, each in a corner of the screen"),
-        4 => format!("{all}, one in each corner of the screen"),
-        _ => format!("{all}, the first four in the corners of the screen"),
-    }
-}
-
-/// What the widget says about an account.
-pub fn character(slot: Option<u8>, words: Words) -> String {
-    first_upper(&account(Doing::Nothing, slot, words))
-}
-
-/// What the widget says about a group.
-pub fn group_in_short(accounts: usize, playing: usize, words: Words) -> String {
-    let all = count(accounts, words.character);
-    match accounts {
-        0 => "No accounts yet".into(),
-        _ if playing > 0 => format!("{playing} of {all} playing"),
-        _ => all,
+pub fn account(doing: Doing) -> &'static str {
+    match doing {
+        Doing::Nothing => "",
+        Doing::Playing => "playing",
+        Doing::Starting => "starting",
+        Doing::Waiting => "waiting",
+        Doing::SignedOut => "signed out",
     }
 }
 

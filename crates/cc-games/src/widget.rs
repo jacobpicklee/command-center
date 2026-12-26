@@ -2,10 +2,9 @@
 
 use crate::flow::{Doing, Flow};
 use crate::text::{self, Card, Words};
-use crate::view::{ACCOUNT_PLAY, ADD_ACCOUNT, AccountRow, CARD, CHECK_AGAIN, GROUP_PLAY, GroupPlay, GroupRow, SMALL};
-use crate::view::{paint_card, scrollbar};
+use crate::view::{ACCOUNT_PLAY, ADD_ACCOUNT, AccountRow, CARD, CHECK_AGAIN, SMALL, paint_card, scrollbar};
 use cc_core::theme::{ACCENT, GREEN, MANTLE, PEACH, RED, SUBTEXT0, TEXT};
-use cc_core::{Bitmap, Canvas, Color, GameAccount, GameGroup, Id, Look, Rect, Style, paragraph_height};
+use cc_core::{Bitmap, Canvas, Color, GameAccount, Id, Look, Rect, Style, paragraph_height};
 use std::time::Instant;
 
 /// Opens the game's page in the overlay.
@@ -33,44 +32,29 @@ pub struct View {
     /// A click on the status checks the files.
     pub can_check: bool,
     pub card: Option<Card>,
-    pub groups: Vec<GroupRow>,
     pub accounts: Vec<AccountRow>,
     pub can_play: bool,
     pub scroll: f32,
 }
 
 impl View {
-    /// `accounts` and `groups` are those of this game.
-    pub fn new(flow: &Flow, accounts: &[GameAccount], groups: &[GameGroup], words: Words, now: Instant) -> View {
-        let account = |a: &GameAccount| {
-            let doing = flow.doing(&a.name);
-            let about = if doing == Doing::SignedOut { "Signed out".into() } else { text::character(a.slot, words) };
-            AccountRow { name: a.name.clone(), about, doing }
-        };
-        let group = |g: &GameGroup| {
-            let (play, playing) = GroupPlay::of(flow, g);
-            GroupRow { name: g.name.clone(), about: text::group_in_short(g.accounts.len(), playing, words), play }
-        };
+    /// `accounts` are those of this game.
+    pub fn new(flow: &Flow, accounts: &[GameAccount], words: Words, now: Instant) -> View {
         let (status, can_check) = text::brief(flow, now);
         View {
             title: words.game,
             status,
             can_check,
             card: text::card(flow),
-            groups: groups.iter().map(group).collect(),
-            accounts: accounts.iter().map(account).collect(),
+            accounts: accounts.iter().map(|a| AccountRow::new(flow, a)).collect(),
             can_play: flow.can_play(),
             scroll: 0.0,
         }
     }
 
-    fn rows(&self) -> usize {
-        self.groups.len() + self.accounts.len()
-    }
-
     /// How high the list is, with a gap above every row.
     fn content(&self) -> f32 {
-        self.rows() as f32 * (GAP + ROW)
+        self.accounts.len() as f32 * (GAP + ROW)
     }
 
     fn list(&self) -> f32 {
@@ -115,14 +99,9 @@ pub fn paint(view: &View, icon: Option<&Bitmap>, c: &Canvas) {
     r.take_top(GAP);
     c.clipped(r, |c| {
         let mut row = Rect { y: r.y - view.scroll, h: ROW, w: r.w - if scrolls { 10.0 } else { 0.0 }, ..r };
-        for (i, group) in view.groups.iter().enumerate() {
-            let end = End::of_group(group.play, view.can_play);
-            paint_row(c, row, '\u{f0c0}', &group.name, &group.about, GROUP_PLAY + i as Id, end, &mut primary);
-            row.y += ROW + GAP;
-        }
         for (i, account) in view.accounts.iter().enumerate() {
-            let end = End::of_account(account.doing, view.can_play);
-            paint_row(c, row, '\u{f007}', &account.name, &account.about, ACCOUNT_PLAY + i as Id, end, &mut primary);
+            let end = End::of(account.doing, view.can_play);
+            paint_row(c, row, &account.name, ACCOUNT_PLAY + i as Id, end, &mut primary);
             row.y += ROW + GAP;
         }
     });
@@ -182,7 +161,7 @@ enum End {
 }
 
 impl End {
-    fn of_account(doing: Doing, can_play: bool) -> End {
+    fn of(doing: Doing, can_play: bool) -> End {
         match doing {
             Doing::Nothing if can_play => End::Play,
             Doing::Nothing => End::NoPlay,
@@ -193,24 +172,14 @@ impl End {
         }
     }
 
-    fn of_group(play: GroupPlay, can_play: bool) -> End {
-        match play {
-            GroupPlay::Play if can_play => End::Play,
-            GroupPlay::Play | GroupPlay::Nobody => End::NoPlay,
-            GroupPlay::Waiting => End::WAITING,
-            GroupPlay::Starting => End::STARTING,
-            GroupPlay::Playing => End::Says("Playing", GREEN, None),
-        }
-    }
-
     const WAITING: End = End::Says("Waiting", ACCENT, Some(('\u{f00d}', "Cancel")));
     const STARTING: End = End::Says("Starting", ACCENT, None);
 }
 
-fn paint_row(c: &Canvas, r: Rect, glyph: char, name: &str, about: &str, id: Id, end: End, primary: &mut bool) {
+fn paint_row(c: &Canvas, r: Rect, name: &str, id: Id, end: End, primary: &mut bool) {
     c.fill(r, 8.0, MANTLE);
     let mut r = r.inset(12.0, 6.0);
-    c.glyph(glyph, r.take_left(18.0), 14.0, SUBTEXT0);
+    c.glyph('\u{f007}', r.take_left(18.0), 14.0, SUBTEXT0);
     r.take_left(10.0);
     let mut side = r.take_right(88.0).center(88.0, 28.0);
     r.take_right(8.0);
@@ -233,9 +202,10 @@ fn paint_row(c: &Canvas, r: Rect, glyph: char, name: &str, about: &str, id: Id, 
             c.fill(side.take_right(7.0).center(7.0, 7.0), 3.5, color);
         }
     }
-    c.text(name, r.take_top(19.0), Style::new(13.5, TEXT));
-    let signed_out = matches!(end, End::SignIn);
-    c.text(about, r, if signed_out { SMALL.color(PEACH) } else { SMALL });
+    if let End::SignIn = end {
+        c.text("Signed out", r.take_bottom(17.0), SMALL.color(PEACH));
+    }
+    c.text(name, r, Style::new(13.5, TEXT));
 }
 
 #[cfg(test)]

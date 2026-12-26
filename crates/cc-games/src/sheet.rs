@@ -1,19 +1,15 @@
-//! The pages behind the main one: the forms, and what "..." opens.
+//! The pages behind the main one: the form of an account, and what "..." opens.
 
 use crate::form::{Field, Form, Kind};
-use crate::place::CORNERS;
 use crate::text::Words;
-use crate::view::{BACK, CHECK_ALL, FIELD, More, NAME, OPEN_FOLDER, PICK, REMOVE, SAVE, SLOT, SMALL, scrollbar};
-use cc_core::theme::{ACCENT, CRUST, MANTLE, OVERLAY1, RADIUS_SMALL, RED, SUBTEXT0, SURFACE0, SURFACE1, TEXT};
+use crate::view::{BACK, CHECK_ALL, FIELD, More, OPEN_FOLDER, REMOVE, SAVE, SLOT, SMALL};
+use cc_core::theme::{CRUST, MANTLE, OVERLAY1, RADIUS_SMALL, RED, SUBTEXT0, SURFACE0, TEXT};
 use cc_core::{Canvas, Id, Look, Page, Rect, Style};
 
 const LABEL: Style = Style::new(12.0, SUBTEXT0);
 const ERROR: Style = Style::new(12.0, RED);
 /// Fields are no wider, though the page is.
 const COLUMN: f32 = 400.0;
-const PICK_ROW: f32 = 38.0;
-
-const PLACES: [&str; CORNERS] = ["top left", "top right", "bottom left", "bottom right"];
 
 fn title(c: &Canvas, r: &mut Rect, title: &str, about: &str) {
     c.text(title, r.take_top(34.0), Style::new(19.0, TEXT).bold());
@@ -22,14 +18,12 @@ fn title(c: &Canvas, r: &mut Rect, title: &str, about: &str) {
 }
 
 /// `locked` means that the account is about to start, and must not change its name or go now.
-pub fn paint_form(form: &Form, accounts: &[String], locked: bool, words: Words, c: &Canvas) {
+pub fn paint_form(form: &Form, locked: bool, words: Words, c: &Canvas) {
     let mut r = Page::AREA;
     let (head, about) = match &form.kind {
         Kind::NewAccount => ("Add account", words.game),
         Kind::SignIn(name) => ("Sign in again", name.as_str()),
         Kind::Account(name) => ("Edit account", name.as_str()),
-        Kind::NewGroup => ("New group", words.game),
-        Kind::Group(name) => ("Edit group", name.as_str()),
     };
     title(c, &mut r, head, about);
     let foot = r.take_bottom(42.0);
@@ -47,7 +41,6 @@ pub fn paint_form(form: &Form, accounts: &[String], locked: bool, words: Words, 
         let (label, hint) = match field {
             Field::User => ("Username", String::new()),
             Field::Password => ("Password", String::new()),
-            Field::Name if form.is_group() => ("Name", String::new()),
             // What it will be if nothing is typed.
             Field::Name => ("Name to show here", form.user.text()),
         };
@@ -58,12 +51,6 @@ pub fn paint_form(form: &Form, accounts: &[String], locked: bool, words: Words, 
     }
     if matches!(form.kind, Kind::NewAccount | Kind::Account(_)) && words.most > 0 {
         slots(form, words, &mut column, c);
-    }
-    if form.is_group() {
-        let list = pick_list(form);
-        c.text("Accounts, in the order they start", Rect { y: list.y - 24.0, h: 24.0, ..list }, LABEL);
-        paint_picks(form, accounts, list, c);
-        column = Rect { y: list.bottom(), h: r.bottom() - list.bottom(), ..column };
     }
     column.take_top(8.0);
     if !form.error.is_empty() {
@@ -90,7 +77,7 @@ fn buttons(form: &Form, locked: bool, mut r: Rect, c: &Canvas) {
     let (glyph, word) = match form.kind {
         Kind::NewAccount => ('\u{f067}', "Add"),
         Kind::SignIn(_) => ('\u{f090}', "Sign in"),
-        _ => ('\u{f00c}', "Save"),
+        Kind::Account(_) => ('\u{f00c}', "Save"),
     };
     let busy = form.busy.is_some();
     let place = r.take_left(110.0);
@@ -112,44 +99,6 @@ fn buttons(form: &Form, locked: bool, mut r: Rect, c: &Canvas) {
     } else {
         c.push(REMOVE, place, '\u{f014}', "Remove", if locked || busy { Look::Off } else { Look::Plain });
     }
-}
-
-/// Where the accounts of a group are picked. Its size does not depend on what is in it.
-fn pick_list(form: &Form) -> Rect {
-    let mut r = Page::AREA;
-    r.take_top(72.0 + 74.0 + 24.0);
-    r.take_bottom(if form.error.is_empty() { 62.0 } else { 80.0 });
-    r
-}
-
-pub fn max_scroll(form: &Form, accounts: usize) -> f32 {
-    if form.is_group() { (accounts as f32 * PICK_ROW - pick_list(form).h).max(0.0).ceil() } else { 0.0 }
-}
-
-fn paint_picks(form: &Form, accounts: &[String], list: Rect, c: &Canvas) {
-    c.clipped(list, |c| {
-        for (i, name) in accounts.iter().enumerate() {
-            let full = Rect { y: list.y - form.scroll + i as f32 * PICK_ROW, h: PICK_ROW, ..list };
-            c.button(PICK + i as Id, full);
-            let mut row = full.inset(12.0, 0.0);
-            let badge = row.take_left(20.0).center(20.0, 20.0);
-            let at = form.picked.iter().position(|p| p == name);
-            match at {
-                Some(at) => {
-                    c.fill(badge, 10.0, ACCENT);
-                    c.text(&(at + 1).to_string(), badge, Style::new(11.5, CRUST).bold().center());
-                }
-                None => c.outline(badge, 10.0, SURFACE1),
-            }
-            row.take_left(12.0);
-            let place = row.take_right(120.0);
-            if let Some(at) = at {
-                c.text(PLACES.get(at).copied().unwrap_or("in the middle"), place, SMALL.right());
-            }
-            c.text(name, row, NAME);
-        }
-    });
-    scrollbar(c, list, accounts.len() as f32 * PICK_ROW, form.scroll);
 }
 
 pub fn paint_more(more: &More, words: Words, c: &Canvas) {

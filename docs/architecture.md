@@ -161,7 +161,7 @@ A game is one file in `cc-play` that says how to sign in, which files there are 
 shared, and the pages in `cc-games` are the same for every game.
 
 **Accounts.** A password is used once, to get a token from the game's server. The token is in Windows Credential
-Manager as `command-center:<game>:<name>`. The config has only names, characters and groups.
+Manager as `command-center:<game>:<name>`. The config has only names and characters.
 
 **Updating.** The server lists every file with its SHA-1. `check` compares them with what is installed and remembers
 the result together with size and time, so that only changed files are read again. `update` then goes in this order:

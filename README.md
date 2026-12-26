@@ -71,10 +71,10 @@ command-center runs.
 ### Games
 
 The first game is Corporate Clash. Add an account on its page, and it can also install the game. **Play** looks for an
-update first, installs it and then starts. Accounts that belong together can be a group and start with one click, each
-window in a quarter of the screen.
+update first, installs it and then starts. Press it on several accounts and they start one after the other. Which toon an
+account starts with is chosen when you add or edit it.
 
-The widget is for playing and updating, and the page for accounts and groups. The widget asks the game's server only
+The widget is for playing and updating, and the page for accounts. The widget asks the game's server only
 when you click something.
 
 A password is sent to the game's server once and not kept. The key it answers with is in Windows Credential Manager.
