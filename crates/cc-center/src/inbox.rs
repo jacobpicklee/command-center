@@ -197,7 +197,7 @@ fn header(v: &View, c: &Canvas, line: Rect) {
         let button = r.take_right(32.0);
         c.button(DND, button);
         if on {
-            c.fill(button, RADIUS_SMALL, if c.is_hover(DND) { LAVENDER } else { ACCENT });
+            c.fill(button, RADIUS_SMALL, if c.is_hover(DND) { ACCENT_HOVER } else { ACCENT });
         }
         c.glyph('\u{f1f6}', button, 14.0, if on { CRUST } else { SUBTEXT0 });
     }

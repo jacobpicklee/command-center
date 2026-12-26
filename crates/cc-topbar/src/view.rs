@@ -107,9 +107,8 @@ impl Sign {
             },
         };
         let color = match (&state.link, state.internet) {
-            (network::Link::None, _) => RED,
-            (_, false) => YELLOW,
-            _ => TEAL,
+            (network::Link::None, _) | (_, false) => RED,
+            _ => YELLOW,
         };
         Sign { glyph, color }
     }
@@ -124,7 +123,7 @@ impl Sign {
             11..=60 => '\u{f027}',
             _ => '\u{f028}',
         };
-        Sign { glyph, color: TEAL }
+        Sign { glyph, color: YELLOW }
     }
 }
 
@@ -224,7 +223,12 @@ fn paint_tray(t: &Tray, c: &Canvas, pill: Rect, shown: usize) {
         let cell = r.take_left(layout::TRAY_CELL);
         let id = TRAY + i as Id;
         c.button(id, cell);
-        paint_icon(c, &item.icon, cell, if item.hidden && !c.is_hover(id) { 0.5 } else { 1.0 });
+        let opacity = if item.hidden && !c.is_hover(id) { 0.5 } else { 1.0 };
+        if item.icon.pale {
+            let back = if c.is_hover(id) { TEXT } else { SUBTEXT0 };
+            c.fill(cell.center(22.0, 22.0), RADIUS_SMALL, back.alpha(opacity));
+        }
+        paint_icon(c, &item.icon, cell, opacity);
     }
 }
 
@@ -325,7 +329,7 @@ mod tests {
             Sign::network(&network::State { link: network::Link::Wifi { ssid: String::new(), bars }, internet })
         };
         assert_ne!(wifi(1, true).glyph, wifi(4, true).glyph);
-        assert_eq!((wifi(4, true).color, wifi(4, false).color), (TEAL, YELLOW));
+        assert_eq!((wifi(4, true).color, wifi(4, false).color), (YELLOW, RED));
         let glyphs = [0.0, 0.1, 0.11, 0.6, 0.61, 1.0].map(|v| Sign::volume(v, false, true).glyph);
         assert_eq!(glyphs, ['\u{f026}', '\u{f026}', '\u{f027}', '\u{f027}', '\u{f028}', '\u{f028}']);
         assert_eq!(Sign::volume(1.0, true, true), Sign::volume(0.0, false, false));

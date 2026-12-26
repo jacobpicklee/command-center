@@ -123,7 +123,7 @@ fn network_tile(state: Option<&network::State>) -> Tile<'_> {
 fn tile(c: &Canvas, r: Rect, t: &Tile) {
     let hover = c.is_hover(t.id);
     let (back, icon, name, status) = match t.look {
-        Look::On => (if hover { LAVENDER } else { ACCENT }, CRUST, CRUST, CRUST),
+        Look::On => (if hover { ACCENT_HOVER } else { ACCENT }, CRUST, CRUST, CRUST),
         Look::Off => (if hover { SURFACE1 } else { SURFACE0 }, SUBTEXT1, TEXT, SUBTEXT0),
         Look::Missing => (MANTLE, OVERLAY0, OVERLAY1, OVERLAY0),
     };

@@ -95,6 +95,11 @@ fn main() -> Result<()> {
     bar("unread", None, View { unread: true, disks: true, ..normal.clone() })?;
     bar("long-date", None, View { clock: "Wednesday, 30 September 2026".into(), ..normal.clone() })?;
     bar("all-hidden", None, View { tray: shots.tray_collapsed(0), ..normal.clone() })?;
+    let mut tray = shots.tray(2, 5);
+    for item in tray.iter_mut().flat_map(|t| t.icons.iter_mut()).step_by(2) {
+        item.icon = Icon::new(&white(), 16);
+    }
+    bar("white-icons", Some(TRAY + 4), View { tray, ..normal.clone() })?;
     // No service started, nothing is playing.
     bar("empty", None, View { clock: normal.clock.clone(), ..View::default() })?;
 
@@ -181,6 +186,13 @@ fn sunset() -> Image {
     };
     let bgra = (0..64).flat_map(|y| (0..64).flat_map(move |x| (0xff00_0000 | color(x, y)).to_le_bytes())).collect();
     Image { w: 64, h: 64, bgra }
+}
+
+/// A white ring, for the many apps with a white icon.
+fn white() -> Image {
+    let ring = |x: i32, y: i32| (30..200).contains(&((x * 2 - 31).pow(2) + (y * 2 - 31).pow(2)).div_euclid(4));
+    let bgra = (0..32).flat_map(|y| (0..32).flat_map(move |x| [if ring(x, y) { 255 } else { 0 }; 4])).collect();
+    Image { w: 32, h: 32, bgra }
 }
 
 /// Icons every Windows has, in the sizes that tray apps send.

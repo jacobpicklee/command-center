@@ -130,7 +130,7 @@ fn paint_song(song: &Song, cover: Option<&Bitmap>, c: &Canvas) {
         c.glyph(glyph, at(dx), 16.0, if can { TEXT } else { SURFACE2 });
     }
     let (back, front) = match song.can_toggle {
-        true => (if c.is_hover(TOGGLE) { LAVENDER } else { ACCENT }, CRUST),
+        true => (if c.is_hover(TOGGLE) { ACCENT_HOVER } else { ACCENT }, CRUST),
         false => (SURFACE0, OVERLAY0),
     };
     if song.can_toggle {

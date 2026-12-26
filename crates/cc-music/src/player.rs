@@ -208,7 +208,7 @@ fn button(c: &Canvas, id: Id, cell: Rect, glyph: char, size: f32, allowed: bool,
 fn toggle(c: &Canvas, cell: Rect, playing: bool, allowed: bool) {
     let circle = cell.center(44.0, 44.0);
     let (back, front) = match allowed {
-        true => (if c.is_hover(TOGGLE) { LAVENDER } else { ACCENT }, CRUST),
+        true => (if c.is_hover(TOGGLE) { ACCENT_HOVER } else { ACCENT }, CRUST),
         false => (SURFACE0, OVERLAY0),
     };
     if allowed {

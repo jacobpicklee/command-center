@@ -3,7 +3,7 @@
 # command-center
 
 A native, low-memory command center for Windows 11: top bar, dock, search, Start menu, notifications, quick settings,
-Spotify and a launcher for games in one small Rust program. Catppuccin Mocha, few settings, and plain Windows again
+Spotify and a launcher for games in one small Rust program. A light theme in blush and raspberry, few settings, and plain Windows again
 whenever it is closed or something breaks.
 
 | Shortcut | Opens |
@@ -81,8 +81,9 @@ A password is sent to the game's server once and not kept. The key it answers wi
 
 ## Install
 
-Needs Windows 11, [Rust](https://rustup.rs) with the Visual Studio C++ build tools, and the font "JetBrainsMono NFP"
-from the JetBrainsMono [Nerd Font](https://www.nerdfonts.com).
+Needs Windows 11, [Rust](https://rustup.rs) with the Visual Studio C++ build tools, and two fonts:
+[Zen Maru Gothic](https://fonts.google.com/specimen/Zen+Maru+Gothic), Medium and Bold, for text, and "JetBrainsMono NFP" from
+the JetBrainsMono [Nerd Font](https://www.nerdfonts.com) for icons.
 
 ```powershell
 tools\install.ps1
@@ -126,5 +127,5 @@ reasons for a failure are in `%LOCALAPPDATA%\command-center\log.txt`.
 
 ## License
 
-[MIT](LICENSE). Colours are [Catppuccin](https://github.com/catppuccin/catppuccin) Mocha. Licences of included code are in
+[MIT](LICENSE). Licences of included code are in
 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). The icon of a game belongs to those who make the game.

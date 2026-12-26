@@ -10,8 +10,8 @@ use windows::Win32::Graphics::Imaging::*;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::core::HSTRING;
 
-/// A light desktop, so that anything too dark or too transparent shows.
-pub const DESKTOP: Color = Color::hex(0xe8e6df);
+/// A dark desktop, so that anything too light or too transparent shows.
+pub const DESKTOP: Color = Color::hex(0x5b4a52);
 
 /// Paints at `w` by `h` logical pixels with `hover` under the pointer. Returns the picture and the
 /// clickable areas.

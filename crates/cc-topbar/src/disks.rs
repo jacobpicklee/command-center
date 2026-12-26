@@ -88,7 +88,7 @@ pub fn paint(disks: Option<&[Disk]>, c: &Canvas) {
         let track = inside.take_bottom(6.0);
         let used = if disk.total == 0 { 0.0 } else { 1.0 - disk.free.min(disk.total) as f32 / disk.total as f32 };
         c.fill(track, 3.0, SURFACE1);
-        let color = if used >= NEARLY_FULL { RED } else { TEAL };
+        let color = if used >= NEARLY_FULL { RED } else { YELLOW };
         c.fill(Rect { w: (track.w * used).max(6.0), ..track }, 3.0, color);
     }
 }

@@ -5,8 +5,8 @@
 1. Windows 11.
 2. The Visual Studio C++ build tools with a Windows SDK. The SDK's resource compiler puts the icon into the exe.
 3. [Rust](https://rustup.rs), stable, MSVC toolchain. The workspace uses edition 2024.
-4. The font "JetBrainsMono NFP", from the JetBrainsMono [Nerd Font](https://www.nerdfonts.com). All text and icons are
-   drawn with it.
+4. Two fonts: [Zen Maru Gothic](https://fonts.google.com/specimen/Zen+Maru+Gothic), Medium and Bold, for text, and
+   "JetBrainsMono NFP" from the JetBrainsMono [Nerd Font](https://www.nerdfonts.com) for icons.
 
 Nothing else is needed. All commands below run from the root of the repository. If `cargo` is not found, add
 `%USERPROFILE%\.cargo\bin` to `PATH`.
