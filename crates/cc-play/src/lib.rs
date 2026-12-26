@@ -1,4 +1,5 @@
-//! Accounts, files and starting, the same for every game. A game only describes itself, see [`Game`].
+//! Accounts, files and starting, the same for every game. A game only describes itself, see [`Game`]. The exception is
+//! [`wow`], where Battle.net does all of that.
 //!
 //! Everything here that takes time blocks: call it from `ctx.worker`.
 
@@ -17,6 +18,7 @@ mod staging;
 mod testing;
 mod unpack;
 mod update;
+pub mod wow;
 
 use cc_net::Client;
 use std::fmt;

@@ -2,7 +2,9 @@
 
 use cc_base::no_panic;
 use windows::Win32::Foundation::{HWND, LPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW};
+use windows::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, IsHungAppWindow, IsIconic, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+};
 use windows::core::BOOL;
 
 use crate::window;
@@ -17,8 +19,10 @@ pub fn main_window(pid: u32) -> Option<isize> {
         no_panic(BOOL(0), || {
             // SAFETY: `search` is the one below, alive for the whole EnumWindows call.
             let search = unsafe { &mut *(search.0 as *mut Search) };
-            if window::pid(h) == search.pid && is_main(h) {
-                search.found = Some(h.0 as isize);
+            // One that does not react may be hidden behind its stand-in.
+            let real = window::behind_ghost(h);
+            if window::pid(real) == search.pid && (real != h || is_main(h)) {
+                search.found = Some(real.0 as isize);
             }
             BOOL(search.found.is_none().into())
         })
@@ -29,6 +33,15 @@ pub fn main_window(pid: u32) -> Option<isize> {
         let _ = unsafe { EnumWindows(Some(look), LPARAM(&raw mut search as isize)) };
     }
     search.found
+}
+
+/// Whether its program has not reacted for some seconds.
+pub fn is_hung(hwnd: isize) -> bool {
+    unsafe { IsHungAppWindow(window::hwnd(hwnd)) }.as_bool()
+}
+
+pub fn is_minimized(hwnd: isize) -> bool {
+    unsafe { IsIconic(window::hwnd(hwnd)) }.as_bool()
 }
 
 /// Not a dialog, a tool window or a console, and nothing that cannot be activated: Windows itself puts such windows into

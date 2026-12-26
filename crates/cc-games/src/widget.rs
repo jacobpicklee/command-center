@@ -11,11 +11,11 @@ use std::time::Instant;
 pub const SETUP: Id = 20;
 
 pub const WIDTH: f32 = 340.0;
-const PAD_X: f32 = 16.0;
-const PAD_Y: f32 = 14.0;
-const HEAD: f32 = 24.0;
-const GAP: f32 = 8.0;
-const ROW: f32 = 48.0;
+pub const PAD_X: f32 = 16.0;
+pub const PAD_Y: f32 = 14.0;
+pub const HEAD: f32 = 24.0;
+pub const GAP: f32 = 8.0;
+pub const ROW: f32 = 48.0;
 /// More rows than this scroll. The half shows that there are more.
 const MOST_ROWS: f32 = 6.5;
 const CARD_PAD: f32 = 12.0;
@@ -71,7 +71,7 @@ impl View {
     }
 }
 
-fn card_height(card: &Card) -> f32 {
+pub fn card_height(card: &Card) -> f32 {
     if card.bar.is_some() {
         return 76.0;
     }
@@ -101,20 +101,28 @@ pub fn paint(view: &View, icon: Option<&Bitmap>, c: &Canvas) {
         let mut row = Rect { y: r.y - view.scroll, h: ROW, w: r.w - if scrolls { 10.0 } else { 0.0 }, ..r };
         for (i, account) in view.accounts.iter().enumerate() {
             let end = End::of(account.doing, view.can_play);
-            paint_row(c, row, &account.name, ACCOUNT_PLAY + i as Id, end, &mut primary);
+            let about = if let End::SignIn = end { ("Signed out", PEACH) } else { ("", PEACH) };
+            let id = ACCOUNT_PLAY + i as Id;
+            paint_row(c, row, &Row { glyph: '\u{f007}', name: &account.name, about, id, end }, &mut primary);
             row.y += ROW + GAP;
         }
     });
     scrollbar(c, r, view.content() - GAP, view.scroll);
 }
 
-fn head(view: &View, icon: Option<&Bitmap>, mut r: Rect, c: &Canvas) {
+/// The game's icon, and the space beside it.
+pub fn paint_icon(icon: Option<&Bitmap>, mut r: Rect, c: &Canvas) -> Rect {
     let place = r.take_left(22.0);
     match icon {
         Some(icon) => c.bitmap(icon, place.center(22.0, 22.0), 1.0),
         None => c.glyph('\u{f11b}', place, 17.0, PEACH),
     }
     r.take_left(8.0);
+    r
+}
+
+fn head(view: &View, icon: Option<&Bitmap>, r: Rect, c: &Canvas) {
+    let mut r = paint_icon(icon, r, c);
     let setup = r.take_right(HEAD);
     c.button(SETUP, setup);
     c.glyph('\u{f013}', setup, 13.0, if c.is_hover(SETUP) { TEXT } else { SUBTEXT0 });
@@ -132,7 +140,7 @@ fn head(view: &View, icon: Option<&Bitmap>, mut r: Rect, c: &Canvas) {
 }
 
 /// Like the card on the page, but with the button below the text.
-fn paint_note(card: &Card, r: Rect, c: &Canvas) {
+pub fn paint_note(card: &Card, r: Rect, c: &Canvas) {
     if card.bar.is_some() {
         return paint_card(card, r, c);
     }
@@ -151,13 +159,23 @@ fn paint_note(card: &Card, r: Rect, c: &Canvas) {
 
 /// What is at the right end of a row.
 #[derive(Clone, Copy)]
-enum End {
+pub enum End {
     Play,
     /// There is a Play button, but not for now.
     NoPlay,
     /// A word, and what a click does instead of it.
     Says(&'static str, Color, Option<(char, &'static str)>),
     SignIn,
+    ForceClose,
+}
+
+pub struct Row<'a> {
+    pub glyph: char,
+    pub name: &'a str,
+    /// Below the name. The name is in the middle if this is empty.
+    pub about: (&'a str, Color),
+    pub id: Id,
+    pub end: End,
 }
 
 impl End {
@@ -176,12 +194,14 @@ impl End {
     const STARTING: End = End::Says("Starting", ACCENT, None);
 }
 
-fn paint_row(c: &Canvas, r: Rect, name: &str, id: Id, end: End, primary: &mut bool) {
+pub fn paint_row(c: &Canvas, r: Rect, row: &Row, primary: &mut bool) {
+    let &Row { glyph, name, about: (about, color), id, end } = row;
     c.fill(r, 8.0, MANTLE);
     let mut r = r.inset(12.0, 6.0);
-    c.glyph('\u{f007}', r.take_left(18.0), 14.0, SUBTEXT0);
+    c.glyph(glyph, r.take_left(18.0), 14.0, SUBTEXT0);
     r.take_left(10.0);
-    let mut side = r.take_right(88.0).center(88.0, 28.0);
+    let width = if let End::ForceClose = end { 112.0 } else { 88.0 };
+    let mut side = r.take_right(width).center(width, 28.0);
     r.take_right(8.0);
     let narrow = Rect { x: side.right() - 76.0, w: 76.0, ..side };
     match end {
@@ -191,6 +211,7 @@ fn paint_row(c: &Canvas, r: Rect, name: &str, id: Id, end: End, primary: &mut bo
         }
         End::NoPlay => c.push(id, narrow, '\u{f04b}', "Play", Look::Off),
         End::SignIn => c.push(id, side, '\u{f084}', "Sign in", Look::Plain),
+        End::ForceClose => c.push(id, side, '\u{f00d}', "Force close", Look::Plain),
         End::Says(_, _, Some((glyph, word))) if c.is_hover(id) => c.push(id, side, glyph, word, Look::Plain),
         End::Says(word, color, click) => {
             if click.is_some() {
@@ -202,8 +223,8 @@ fn paint_row(c: &Canvas, r: Rect, name: &str, id: Id, end: End, primary: &mut bo
             c.fill(side.take_right(7.0).center(7.0, 7.0), 3.5, color);
         }
     }
-    if let End::SignIn = end {
-        c.text("Signed out", r.take_bottom(17.0), SMALL.color(PEACH));
+    if !about.is_empty() {
+        c.text(about, r.take_bottom(17.0), SMALL.color(color));
     }
     c.text(name, r, Style::new(13.5, TEXT));
 }

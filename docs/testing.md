@@ -56,6 +56,7 @@ Close the program first (`command-center --quit`). Two copies would fight over t
 | `cc-music live` | What is playing, the player, memory. With `test`, against a media session of its own |
 | `cc-soloist soloist` | Commands to the real Soloist, one after the other. **It really plays** |
 | `cc-games live` | The pages in a frame of their own. With accounts, against the real game |
+| `cc-games wow` | What the World of Warcraft widget sees, without a window. With `forever` or `retail`, **it plays the real game** |
 | `cc-screenshots live` | Picking an area 40 times with a pointer that moves by itself, memory. With `hand`, the shortcuts |
 | `cc-clipboard live` | Finding, pasting and deleting entries of its own, memory. With `hand`, Win+V |
 | `cc-switcher live` | Alt+Tab with real keys and the mouse, between windows of its own, memory. With `hand`, all windows. With `toggle`, unloading |

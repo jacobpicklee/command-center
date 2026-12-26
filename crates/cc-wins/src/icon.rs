@@ -62,7 +62,8 @@ fn class_icon(h: HWND, px: u32) -> Option<Image> {
     order.into_iter().find_map(|which| Image::from_hicon(HICON(unsafe { GetClassLongPtrW(h, which) } as *mut _)))
 }
 
-fn exe_icon(exe: &std::path::Path, px: u32) -> Option<Image> {
+/// The icon of a program that need not run.
+pub fn exe_icon(exe: &std::path::Path, px: u32) -> Option<Image> {
     if exe.as_os_str().is_empty() {
         return None;
     }

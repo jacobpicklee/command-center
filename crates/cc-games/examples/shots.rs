@@ -7,6 +7,8 @@ use cc_games::form::{Field, Form};
 use cc_games::text::Words;
 use cc_games::view::{self, Body, Main, More, View, paint};
 use cc_games::widget;
+use cc_games::wow::{flow as wow_flow, view as wow_view};
+use cc_play::wow::{Client, Id as ProcessId, Kind, Wow};
 use cc_play::{Check, Error, GameFile, Progress, Status};
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -21,7 +23,8 @@ fn main() -> Result<()> {
     unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok()?;
     main_pages()?;
     crowded()?;
-    forms()
+    forms()?;
+    wow()
 }
 
 fn save(name: &str, hover: Option<Id>, view: &View) -> Result<()> {
@@ -209,6 +212,81 @@ fn crowded() -> Result<()> {
         main.scroll = most;
     }
     save("many-scrolled", None, &view)
+}
+
+/// The widget of World of Warcraft.
+fn wow() -> Result<()> {
+    use wow_flow::{Flow, Process, Seen, Window};
+    let now = Instant::now();
+    let save = |name: &str, hover: Option<Id>, flow: &Flow| {
+        let view = wow_view::View::new(flow, &Wow::ALL);
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/shots/cc-games-wow-{name}.png"));
+        let (w, h) = view.size();
+        shot::png(&path, w, h, hover, shot::DESKTOP, |c| {
+            Widget::paint_frame(c);
+            wow_view::paint(&view, None, c);
+        })
+    };
+    save("ready", None, &Flow::default())?;
+    save("ready-hover", Some(wow_view::PLAY + 1), &Flow::default())?;
+
+    // From Play to the game.
+    let mut flow = Flow::default();
+    flow.play(Wow::Forever, now);
+    save("looking", None, &flow)?;
+    flow.told_newest(Wow::Forever, Some("new".into()));
+    let mut seen = Seen { client: Some(Window::default()), says: Some(Client::default()), ..Seen::default() };
+    flow.saw(seen.clone(), now);
+    save("signing-in", Some(wow_view::PLAY), &flow)?;
+    flow.saw(seen.clone(), now + Duration::from_secs(60));
+    save("sign-in", None, &flow)?;
+    let mut client = Client::default();
+    client.read("I [BNLogin] {Main} Logged into Battle.net successfully.");
+    client.read("I [GameController] {Main} GameController initialization complete");
+    seen.says = Some(client);
+    seen.build = Some("old".into());
+    flow.saw(seen.clone(), now);
+    save("updating", None, &flow)?;
+    flow.saw(seen.clone(), now + Duration::from_secs(60));
+    save("start-update", None, &flow)?;
+    seen.build = Some("new".into());
+    flow.saw(seen, now);
+    save("starting", None, &flow)?;
+
+    let game = |window, hung| {
+        let process = Process { id: ProcessId::default(), kind: Kind::Game(Some(Wow::Retail)), window, hung };
+        let mut flow = Flow::default();
+        let seen = Seen { games: vec![process], ..Seen::default() };
+        flow.saw(seen.clone(), now);
+        flow.saw(seen, now + Duration::from_secs(25));
+        flow
+    };
+    save("playing", None, &game(Some(1), false))?;
+    save("playing-hover", Some(wow_view::PLAY + 1), &game(Some(1), false))?;
+    save("frozen", None, &game(Some(1), true))?;
+    let mut flow = game(None, false);
+    flow.play(Wow::Forever, now);
+    flow.saw(
+        Seen {
+            games: vec![Process {
+                id: ProcessId::default(),
+                kind: Kind::Game(Some(Wow::Retail)),
+                window: None,
+                hung: false,
+            }],
+            ..Seen::default()
+        },
+        now,
+    );
+    save("cleaning-up", None, &flow)?;
+
+    let mut client = Client::default();
+    client.read("I [Main] {Main} Running in multiple-instance mode");
+    let mut flow = Flow::default();
+    flow.play(Wow::Forever, now);
+    flow.told_newest(Wow::Forever, None);
+    flow.saw(Seen { client: Some(Window::default()), says: Some(client), ..Seen::default() }, now);
+    save("trouble", None, &flow)
 }
 
 fn forms() -> Result<()> {

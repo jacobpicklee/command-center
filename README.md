@@ -70,12 +70,21 @@ command-center runs.
 
 ### Games
 
-The first game is Corporate Clash. Add an account on its page, and it can also install the game. **Play** looks for an
+Corporate Clash has a page and a widget. Add an account on its page, and it can also install the game. **Play** looks for an
 update first, installs it and then starts. Press it on several accounts and they start one after the other. Which toon an
 account starts with is chosen when you add or edit it.
 
 The widget is for playing and updating, and the page for accounts. The widget asks the game's server only
 when you click something.
+
+World of Warcraft has a widget only, with **Forever** and **Retail**. It shows if the game and Battle.net are installed.
+**Play** opens Battle.net if it is closed, which signs in by itself, lets it update the game and starts it. Only one of
+the two runs at a time. A WoW that has gone on without a window for half a minute is closed. One that is frozen gets a
+**Force close** button. Battle.net is closed again after playing if **Play** has opened it, unless it is busy or you
+opened its window. If it wants something, such as signing in again, the widget says so and Battle.net comes to the front.
+
+In Battle.net, multiple instances have to stay turned off under **Settings**, **App**. The widget checks that before it
+asks for a game, because Battle.net would otherwise open a second copy and forget who is signed in.
 
 A password is sent to the game's server once and not kept. The key it answers with is in Windows Credential Manager.
 

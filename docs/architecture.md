@@ -28,7 +28,7 @@ on `cc-base`, `cc-net` and `windows`. That way each crate can be built, run and 
 | `cc-wins` | `Tracker` of taskbar windows and the order they were used in, `activate`, `minimize`, `close`, `icon` |
 | `cc-net` | `Client`: `get`, `post`, `size` and `download` over HTTPS |
 | `cc-soloist` | `Soloist`: plays Spotify on this PC |
-| `cc-play` | `Game` and everything games share: accounts, `check`, `update`, `start` |
+| `cc-play` | `Game` and everything games share: accounts, `check`, `update`, `start`. And World of Warcraft, through Battle.net |
 
 ## Modules
 
@@ -177,6 +177,26 @@ are not on the list are never touched.
 
 **Starting.** The game runs on its own and goes on when command-center ends.
 
+### World of Warcraft
+
+Battle.net signs in, updates and starts it, so this is no `Game`: only a widget, in `cc-games/src/wow`, and `wow.rs` in
+`cc-play`. `flow.rs` decides everything, without Windows, from what a look on a worker has found.
+
+- **Asking Battle.net.** `Battle.net.exe --autostarted` opens it, and `--exec="launch …"` asks the one that runs to
+  start a game. That works only once it has signed in and knows its games, so we wait for both. Told earlier, or
+  together with opening it, it only selects the game.
+- **Its log** is the only place that says how far it is. The format can change, so whatever is not understood counts as
+  nothing, and without a readable log the user presses Play in Battle.net. The lines hold account numbers and never get
+  into our log.
+- **Several copies.** If Battle.net allows multiple instances, `--exec` opens a second one, and that deletes the saved
+  sign-in. The log tells, and then nothing is asked.
+- **Left over** is a WoW process without a window for 30 seconds. Its number and start time are compared before it is
+  ended. One with a window is ended only by **Force close**. That shows after 20 seconds without a reaction, as a game
+  that loads does not react either, and it does nothing if the game has recovered.
+- **The timer.** Windows that come and go make us look. A timer does too, but only between Play and the game's window,
+  while something is left over or frozen, and until the Battle.net that we opened has closed. Nothing tells when a file
+  that somebody keeps open has grown.
+
 ## Widgets
 
 `cc-widgets` opens a `Kind::Desktop` surface for each widget that is offered and not turned off. It draws the frame,
@@ -187,7 +207,7 @@ state and hears `Shown`, `Hidden` and input. If that module is turned off or fai
   monitor is gone, or a widget above has grown, a widget is moved only for as long as that lasts.
 - **Covered.** While something fullscreen covers the monitor, the module hears `Hidden` and nothing is drawn. An
   ordinary window in front, even a maximized one, does not count.
-- **Games** never asks the server because its widget is visible, only after a click.
+- **Games** never asks a server because its widget is visible, only after a click.
 - **Music** moves the seek bar once a second, and only while something plays and the widget or the player shows it.
 
 ## When something fails
