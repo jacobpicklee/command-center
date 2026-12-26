@@ -58,8 +58,10 @@ mod tests {
     fn newer_batches_replace_older_ones() {
         let (done, seen) = mpsc::channel();
         let (go, wait) = mpsc::channel::<()>();
+        let (begun, first) = mpsc::channel();
         let jobs = start("test", move |_: &mut (), job: u32| {
             if job == 1 {
+                let _ = begun.send(());
                 let _ = wait.recv();
             }
             let _ = done.send(job);
@@ -67,7 +69,7 @@ mod tests {
         .unwrap();
         let next = || seen.recv_timeout(Duration::from_secs(5));
         jobs.send(vec![1, 2, 3]).unwrap();
-        std::thread::sleep(Duration::from_millis(20));
+        first.recv_timeout(Duration::from_secs(5)).unwrap();
         jobs.send(vec![4]).unwrap();
         jobs.send(vec![5, 6]).unwrap();
         go.send(()).unwrap();
