@@ -5,7 +5,7 @@
 ```
 command-center                 the exe: module list, overlay, arguments
   ├─ cc-topbar  cc-dock  cc-launcher  cc-start  cc-center  cc-music  cc-games
-  │  cc-screenshots  cc-clipboard  cc-switcher        modules: UI
+  │  cc-screenshots  cc-clipboard  cc-switcher  cc-widgets             modules: UI
   │    └─ cc-core              module system, windows, drawing, config
   ├─ cc-shell                  taskbar, guard process, Win key, Alt+Tab
   └─ cc-apps  cc-sys  cc-tray  cc-notify  cc-wins  cc-soloist  cc-play            services: no UI
@@ -44,6 +44,9 @@ Modules are compiled in. They do not know each other and talk only through `Ctx`
   is playing.
 - `ctx.show_page(Page { .. })` puts a page into the overlay. The overlay draws the frame and passes on what happens
   inside, without knowing whose page it is.
+
+- `ctx.show_widget(Widget { .. })` offers a widget for the desktop. `cc-widgets` owns its window and its place, in the
+  same way.
 
 [Creating modules](creating-modules.md) explains the API.
 
@@ -157,6 +160,19 @@ are not on the list are never touched.
 
 **Starting.** The game runs on its own and goes on when command-center ends.
 
+## Widgets
+
+`cc-widgets` opens a `Kind::Desktop` surface for each widget that is offered and not turned off. It draws the frame,
+moves the window, and saves the place in physical pixels of the desktop. The module that offers a widget keeps its
+state and hears `Shown`, `Hidden` and input. If that module is turned off or fails, its widget goes with it.
+
+- **Places.** `place.rs` decides, without Windows. The place the user chose is never changed by anybody else: if a
+  monitor is gone, or a widget above has grown, a widget is moved only for as long as that lasts.
+- **Covered.** While something fullscreen covers the monitor, the module hears `Hidden` and nothing is drawn. An
+  ordinary window in front, even a maximized one, does not count.
+- **Games** never asks the server because its widget is visible, only after a click.
+- **Music** moves the seek bar once a second, and only while something plays and the widget or the player shows it.
+
 ## When something fails
 
 | Failure | What happens |
@@ -209,6 +225,10 @@ The order in `main.rs` matters. Crash handlers come first, then the guard, then 
   Windows also sends those messages, with the undocumented codes 53 and 54, when a window starts or stops covering its
   monitor without any change of focus, as with F11. Window move events would tell too, but come with every move of the
   mouse.
+- **Win+D** does not hide windows that cannot be minimized: Explorer brings the desktop in front of them.
+  `cc-core/src/desktop.rs` looks at the order of the windows after every shell hook message, and puts widgets directly
+  in front of the desktop again, wherever it is. Making them children of an Explorer window would tie our input to
+  Explorer's.
 - **The Win key.** Windows opens Start when Win goes up with nothing pressed in between, so the hook sends the unused
   key 0xE8 first. Alt on its own opens a window's menu, and Alt+Shift changes the keyboard layout. A swallowed Tab
   would leave them on their own, so there the hook sends the same key.

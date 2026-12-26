@@ -1,0 +1,23 @@
+[package]
+name = "cc-widgets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+cc-core.workspace = true
+
+# The examples start COM, and `live` looks at the order of its own windows and measures itself.
+[dev-dependencies]
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_Graphics_Dwm",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }

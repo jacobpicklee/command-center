@@ -229,6 +229,40 @@ pub fn group(accounts: usize, playing: usize, words: Words) -> String {
     }
 }
 
+/// What the widget says about an account.
+pub fn character(slot: Option<u8>, words: Words) -> String {
+    first_upper(&account(Doing::Nothing, slot, words))
+}
+
+/// What the widget says about a group.
+pub fn group_in_short(accounts: usize, playing: usize, words: Words) -> String {
+    let all = count(accounts, words.character);
+    match accounts {
+        0 => "No accounts yet".into(),
+        _ if playing > 0 => format!("{playing} of {all} playing"),
+        _ => all,
+    }
+}
+
+/// After this long, the widget no longer says that the game is up to date.
+pub const KNOWN_FOR: Duration = Duration::from_secs(3600);
+pub const CHECK: &str = "Check now";
+
+/// The state in a word or two for the widget, and whether a click on it checks the files.
+pub fn brief(flow: &Flow, now: Instant) -> (String, bool) {
+    match flow.work() {
+        Work::Updating { .. } => (String::new(), false),
+        Work::Checking { files: (_, 0), .. } => ("Checking files".into(), false),
+        Work::Checking { files: (done, of), .. } => (format!("Checking, {}%", done * 100 / of), false),
+        // The card says what is the matter, and has the button for it.
+        Work::Nothing if card(flow).is_some() || flow.accounts().is_empty() => (String::new(), false),
+        Work::Nothing => {
+            let known = flow.found().is_some_and(|f| now.saturating_duration_since(f.at) < KNOWN_FOR);
+            (if known { "Up to date" } else { CHECK }.into(), true)
+        }
+    }
+}
+
 const KB: u64 = 1 << 10;
 const MB: u64 = 1 << 20;
 const GB: f64 = (1u64 << 30) as f64;

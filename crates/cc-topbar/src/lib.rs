@@ -193,7 +193,7 @@ impl Module for TopBar {
                 self.playing = playing;
                 self.scale_cover();
             }
-            Event::System(_) | Event::Page(..) => {}
+            Event::System(_) | Event::Page(..) | Event::Widget(..) => {}
         }
         self.refresh();
     }

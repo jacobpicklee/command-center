@@ -1,10 +1,9 @@
 //! Borderless, see-through windows. A surface keeps its picture only while it is visible.
 
 use crate::canvas::{Canvas, Dib, Gfx};
-use crate::fullscreen;
 use crate::monitor::Monitor;
 use crate::queue::{self, Button, Id, Input, Owner, Queued, SurfaceId};
-use crate::{PxRect, Rect};
+use crate::{PxRect, Rect, desktop, fullscreen};
 use cc_base::{log, no_panic};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -35,6 +34,8 @@ pub enum Kind {
     Bar,
     /// Takes the keyboard when shown, and reports `Input::Blur` when it loses it.
     Panel,
+    /// Lies on the desktop, behind every other window, and never takes the keyboard. Reports `Input::Covered`.
+    Desktop,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,6 +87,8 @@ struct Shared {
     hits: RefCell<Vec<(Id, Rect)>>,
     hover: Cell<Option<Id>>,
     pressed: Cell<Option<(Id, Button, bool)>>,
+    /// `Input::Drag` was sent for what is pressed.
+    dragged: Cell<bool>,
     tracking: Cell<bool>,
     /// Last pointer position, while it is over us.
     pointer: Cell<Option<(f32, f32)>>,
@@ -96,7 +99,8 @@ struct Shared {
     moved_to: Cell<Option<i32>>,
     /// How far Explorer pushes us away from the edge although nothing is there.
     ignored: Cell<i32>,
-    lowered: Cell<bool>,
+    /// A fullscreen program covers our monitor.
+    covered: Cell<bool>,
     /// See `Surface::follow_pointer`.
     follows: Cell<bool>,
 }
@@ -113,19 +117,23 @@ impl Surface {
             hits: RefCell::default(),
             hover: Cell::new(None),
             pressed: Cell::new(None),
+            dragged: Cell::new(false),
             tracking: Cell::new(false),
             pointer: Cell::new(None),
             resting: Cell::new(None),
             reserved: Cell::new(None),
             moved_to: Cell::new(None),
             ignored: Cell::new(0),
-            lowered: Cell::new(false),
+            covered: Cell::new(false),
             follows: Cell::new(false),
         });
-        let mut style = WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST;
-        if kind == Kind::Bar {
-            style |= WS_EX_NOACTIVATE;
-        }
+        let style = WS_EX_LAYERED
+            | WS_EX_TOOLWINDOW
+            | match kind {
+                Kind::Bar => WS_EX_TOPMOST | WS_EX_NOACTIVATE,
+                Kind::Panel => WS_EX_TOPMOST,
+                Kind::Desktop => WS_EX_NOACTIVATE,
+            };
         let hwnd = unsafe {
             let module = GetModuleHandleW(None)?;
             let title = w!("command-center");
@@ -133,6 +141,9 @@ impl Surface {
             CreateWindowExW(style, CLASS, title, WS_POPUP, x, y, w, h, None, None, Some(module.into()), None)?
         };
         unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, Rc::into_raw(state.clone()) as isize) };
+        if kind == Kind::Desktop && !unsafe { RegisterShellHookWindow(hwnd) }.as_bool() {
+            log!("this window may stay behind the desktop: {}", windows::core::Error::from_thread());
+        }
         Ok(Surface { hwnd, kind, rect, dib: None, shown: false, state })
     }
 
@@ -255,6 +266,12 @@ impl Surface {
         unsafe { UpdateLayeredWindowIndirect(self.hwnd, &info) }.ok()?;
         if !self.shown {
             self.shown = true;
+            if self.kind == Kind::Desktop {
+                desktop::settle(self.hwnd, CLASS_NAME, true);
+                // Something may be fullscreen already.
+                self.state.look_soon(self.hwnd);
+                return Ok(());
+            }
             let _ = unsafe { ShowWindow(self.hwnd, SW_SHOWNOACTIVATE) };
             if self.kind == Kind::Panel {
                 self.focus();
@@ -314,6 +331,8 @@ impl Drop for Surface {
         unsafe {
             if self.state.reserved.take().is_some() {
                 SHAppBarMessage(ABM_REMOVE, &mut appbar(self.hwnd));
+                let _ = DeregisterShellHookWindow(self.hwnd);
+            } else if self.kind == Kind::Desktop {
                 let _ = DeregisterShellHookWindow(self.hwnd);
             }
             let raw = SetWindowLongPtrW(self.hwnd, GWLP_USERDATA, 0) as *const Shared;
@@ -398,10 +417,28 @@ impl Shared {
         }
     }
 
+    /// Looks at the windows once their order is final, which is a moment after Windows says that something changed.
+    fn look_soon(&self, hwnd: HWND) {
+        unsafe { SetTimer(Some(hwnd), LOOK_TIMER, 50, None) };
+    }
+
+    /// Back in front of the desktop, wherever that is now. Then tells whether something covers us.
+    fn stay_on_desktop(&self, hwnd: HWND) {
+        // Before the first `draw` there is nothing to see.
+        if !unsafe { IsWindowVisible(hwnd) }.as_bool() {
+            return;
+        }
+        desktop::settle(hwnd, CLASS_NAME, false);
+        let covered = fullscreen::covers_monitor_of(hwnd);
+        if self.covered.replace(covered) != covered {
+            self.push(Input::Covered(covered));
+        }
+    }
+
     /// Goes behind everything while a fullscreen program covers our monitor, and back to the front after that.
     fn step_aside(&self, hwnd: HWND) {
         let covered = fullscreen::covers_monitor_of(hwnd);
-        if self.lowered.replace(covered) != covered {
+        if self.covered.replace(covered) != covered {
             let place = if covered { HWND_BOTTOM } else { HWND_TOPMOST };
             let flags = SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE;
             let _ = unsafe { SetWindowPos(hwnd, Some(place), 0, 0, 0, 0, flags) };
@@ -432,6 +469,7 @@ impl Shared {
                 self.pointer.set(Some((x, y)));
                 self.set_hover(self.area_at(x, y));
                 if let Some((id, Button::Left, _)) = self.pressed.get() {
+                    self.dragged.set(true);
                     self.push(Input::Drag { id, x, y });
                 }
             }
@@ -447,12 +485,15 @@ impl Shared {
             WM_LBUTTONUP => self.up(Button::Left, lp),
             WM_RBUTTONUP => self.up(Button::Right, lp),
             WM_MBUTTONUP => self.up(Button::Middle, lp),
-            WM_CAPTURECHANGED => self.pressed.set(None),
+            WM_CAPTURECHANGED => {
+                let pressed = self.pressed.take();
+                self.end_drag(pressed);
+            }
             WM_MOUSEWHEEL => {
                 let delta = (wp.0 >> 16) as u16 as i16 as f32 / WHEEL_DELTA as f32;
                 self.push(Input::Wheel { id: self.hover.get(), delta });
             }
-            WM_MOUSEACTIVATE if self.kind == Kind::Bar => return Some(LRESULT(MA_NOACTIVATE as isize)),
+            WM_MOUSEACTIVATE if self.kind != Kind::Panel => return Some(LRESULT(MA_NOACTIVATE as isize)),
             WM_ACTIVATE if self.kind == Kind::Panel && wp.0 & 0xffff == 0 => {
                 if !crate::grab::is_passing(HWND(lp.0 as *mut _)) {
                     self.push(Input::Blur);
@@ -483,20 +524,25 @@ impl Shared {
             }
             WM_TIMER if wp.0 == LOOK_TIMER => {
                 let _ = unsafe { KillTimer(Some(hwnd), LOOK_TIMER) };
-                self.step_aside(hwnd);
+                match self.kind {
+                    Kind::Desktop => self.stay_on_desktop(hwnd),
+                    _ => self.step_aside(hwnd),
+                }
             }
             WM_RESERVE_AGAIN => self.reserve(hwnd, true),
             _ if msg == crate::app::taskbar_created() => {
                 if self.reserved.get().is_some() {
                     let _ = unsafe { PostMessageW(Some(hwnd), WM_RESERVE_AGAIN, WPARAM(0), LPARAM(0)) };
                 }
+                if self.kind == Kind::Desktop {
+                    self.look_soon(hwnd);
+                }
             }
             // Windows came, went or changed places. Besides the documented codes, 53 and 54 come when any window
             // starts and stops covering its monitor. A new title (6) is the one that comes often.
             _ if msg == shell_hook() => {
                 if wp.0 as u32 & 0x7fff != HSHELL_REDRAW {
-                    // The order of the windows is final a moment later.
-                    unsafe { SetTimer(Some(hwnd), LOOK_TIMER, 50, None) };
+                    self.look_soon(hwnd);
                 }
             }
             _ => return None,
@@ -538,6 +584,7 @@ impl Shared {
         if let Some(id) = id {
             unsafe { SetCapture(hwnd) };
             self.pressed.set(Some((id, button, double)));
+            self.dragged.set(false);
         }
         self.push(Input::Down { id, button, x, y });
     }
@@ -545,12 +592,21 @@ impl Shared {
     fn up(&self, button: Button, lp: LPARAM) {
         let (x, y) = self.at(lp);
         let pressed = self.pressed.take();
+        self.end_drag(pressed);
         let _ = unsafe { ReleaseCapture() };
         if let Some((id, b, double)) = pressed
             && b == button
             && self.area_at(x, y) == Some(id)
         {
             self.push(Input::Click { id, button, x, y, double });
+        }
+    }
+
+    fn end_drag(&self, pressed: Option<(Id, Button, bool)>) {
+        if self.dragged.take()
+            && let Some((id, ..)) = pressed
+        {
+            self.push(Input::Dropped { id });
         }
     }
 
@@ -578,6 +634,7 @@ fn shell_hook() -> u32 {
 }
 
 const CLASS: windows::core::PCWSTR = w!("CommandCenterSurface");
+const CLASS_NAME: &str = "CommandCenterSurface";
 
 fn register_class() {
     static ONCE: Once = Once::new();

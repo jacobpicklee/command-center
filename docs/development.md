@@ -86,7 +86,9 @@ and the defaults are used.
 | `hidden_tray_icons` | Exe names in lower case, without `.exe` |
 | `dock_pins`, `start_pins` | App ids. `cargo run -p cc-apps --example apps` lists them |
 | `[hotkeys]` `overlay`, `launcher` | Like `"Ctrl+Tab"` |
-| `[modules]` `bars`, `launcher`, `start`, `center`, `music`, `games`, `screenshots`, `clipboard`, `switcher` | Which modules are on |
+| `[modules]` `bars`, `launcher`, `start`, `center`, `music`, `games`, `screenshots`, `clipboard`, `switcher`, `widgets` | Which modules are on |
+| `[widgets]` `off` | Widgets that are turned off: `music`, or a game such as `clash` |
+| `[[widgets.places]]` `id`, `x`, `y` | Top left corner of a widget on the desktop, in physical pixels |
 | `[music]` `soloist` | Full path of `soloist.exe`, or its name if it is on `PATH` |
 | `[[games.accounts]]` `game`, `name`, `slot` | Accounts. `slot` is the character to start with, counted from 0 |
 | `[[games.groups]]` `game`, `name`, `accounts` | Accounts that start together, in this order |

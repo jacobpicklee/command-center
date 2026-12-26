@@ -26,6 +26,7 @@ cc-shell.workspace = true
 cc-start.workspace = true
 cc-switcher.workspace = true
 cc-topbar.workspace = true
+cc-widgets.workspace = true
 windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Security",

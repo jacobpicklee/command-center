@@ -89,9 +89,9 @@ pub fn for_page(input: &Input) -> bool {
     let ours = |id: Id| id >= Page::OVERLAY_IDS;
     match *input {
         // The overlay does not follow the pointer.
-        Input::Hover(_) | Input::Move { .. } | Input::Up { .. } => false,
+        Input::Hover(_) | Input::Move { .. } | Input::Up { .. } | Input::Covered(_) => false,
         Input::Down { id, .. } | Input::Wheel { id, .. } => !id.is_some_and(ours),
-        Input::Click { id, .. } | Input::Drag { id, .. } => !ours(id),
+        Input::Click { id, .. } | Input::Drag { id, .. } | Input::Dropped { id } => !ours(id),
         Input::Key { .. } | Input::Char(_) | Input::Blur => true,
     }
 }
@@ -215,7 +215,8 @@ mod tests {
         for input in [Input::Wheel { id: None, delta: 1.0 }, Input::Char('a'), Input::Blur] {
             assert!(for_page(&input), "{input:?}");
         }
-        for input in [down(Some(ours)), click(ours), Input::Drag { id: ours, x, y }] {
+        assert!(for_page(&Input::Dropped { id: 1 }));
+        for input in [down(Some(ours)), click(ours), Input::Drag { id: ours, x, y }, Input::Dropped { id: ours }] {
             assert!(!for_page(&input), "{input:?}");
         }
         assert!(!for_page(&Input::Wheel { id: Some(ours), delta: 1.0 }));

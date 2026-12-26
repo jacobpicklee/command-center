@@ -40,6 +40,7 @@ impl Module for CrashTest {
                 self.ctx.quit();
             }
             Event::Timer(STEP) if self.how == "panels" => self.look_at_panels(),
+            Event::Timer(STEP) if self.how == "widgets" => self.look_at_widgets(),
             Event::Timer(STEP) => self.toggle_everything(),
             _ => {}
         }
@@ -66,6 +67,7 @@ impl CrashTest {
             "toggle" => self.ctx.timer(STEP, Duration::from_millis(500)),
             "idle" => self.ctx.once(STEP, Duration::from_secs(5)),
             "panels" => self.ctx.timer(STEP, Duration::from_millis(1500)),
+            "widgets" => self.ctx.timer(STEP, Duration::from_millis(700)),
             // Only this module may go; everything else has to keep running.
             _ => panic!("crash test"),
         }
@@ -98,6 +100,23 @@ impl CrashTest {
             }
             _ => self.record(&format!("{name} closed")),
         }
+        self.step += 1;
+    }
+
+    /// Turns the widgets off and on, and then the modules they come from, five times. Measures with and without them.
+    fn look_at_widgets(&mut self) {
+        const MODULES: [&str; 3] = ["widgets", "games", "music"];
+        const ROUND: usize = 2 * MODULES.len();
+        match self.step % ROUND {
+            0 => self.record("widgets on"),
+            1 => self.record("widgets off"),
+            _ => {}
+        }
+        if self.step == 5 * ROUND {
+            self.ctx.cancel(STEP);
+            return self.ctx.quit();
+        }
+        self.ctx.set_module(MODULES[self.step / 2 % MODULES.len()], self.step % 2 == 1);
         self.step += 1;
     }
 

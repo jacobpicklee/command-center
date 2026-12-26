@@ -1,9 +1,9 @@
 //! Pictures of every state, with invented data: `cargo run -p cc-music --example shots`
 
-use cc_core::{Bitmap, Id, Image, Input, Page, Result, shot};
-use cc_music::draw_cover;
+use cc_core::{Bitmap, Id, Image, Input, Page, Result, Widget, shot};
 use cc_music::page::{self, Focus, Form, Info};
 use cc_music::player::{self, Note, Program, Spotify, Tab, View};
+use cc_music::widget::{self, From, Song};
 use cc_soloist::{Link, Playback, Repeat, Status, Track};
 use std::path::{Path, PathBuf};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
@@ -15,7 +15,63 @@ fn main() -> Result<()> {
     let _ = std::fs::create_dir_all(dir());
     spotify_shots()?;
     other_shots()?;
+    widget_shots()?;
     page_shots()
+}
+
+fn draw_cover(image: &Image, scale: f32) -> Option<Bitmap> {
+    cc_music::draw_cover(image, player::COVER, player::COVER_RADIUS, scale)
+}
+
+fn widget_shots() -> Result<()> {
+    let picture = cc_music::draw_cover(&picture(192, 192), widget::COVER, widget::COVER_RADIUS, 1.0);
+    let save = |name: &str, hover, view: &widget::View, cover: Option<&Bitmap>| {
+        let (w, h) = widget::SIZE;
+        shot::png(&dir().join(format!("music-widget-{name}.png")), w, h, hover, shot::DESKTOP, |c| {
+            Widget::paint_frame(c);
+            widget::paint(view, cover, c);
+        })
+    };
+    let song = || Song {
+        title: "Paper Lanterns".into(),
+        artist: "Harbor Lights".into(),
+        from: From::Spotify { position_ms: 91_000, duration_ms: 238_000, can_seek: true },
+        playing: true,
+        can_toggle: true,
+        can_previous: true,
+        can_next: true,
+        error: None,
+    };
+    let show = |name, hover, song, cover| save(name, hover, &widget::View::Song(song), cover);
+    show("playing", None, song(), picture.as_ref())?;
+    show("hover-seek", Some(player::SEEK), song(), picture.as_ref())?;
+    show("hover-next", Some(player::NEXT), song(), picture.as_ref())?;
+    show("hover-player", Some(widget::PLAYER), Song { playing: false, ..song() }, picture.as_ref())?;
+    let off = Song {
+        can_toggle: false,
+        can_previous: false,
+        can_next: false,
+        from: From::Spotify { position_ms: 0, duration_ms: 0, can_seek: false },
+        ..song()
+    };
+    show("nothing-allowed", None, off, None)?;
+    let far = From::Spotify { position_ms: 35_999_000, duration_ms: 36_000_000, can_seek: true };
+    show("long", None, Song { title: LONG.into(), artist: LONG.into(), from: far, ..song() }, None)?;
+    show("error", None, Song { error: Some("The queue changed. Select it again.".into()), ..song() }, None)?;
+    let program = Song { from: From::Program("msedge".into()), can_previous: false, ..song() };
+    show("program", None, program, picture.as_ref())?;
+    let why = "Soloist ended by itself. Trying again. Check the API key and the installed version if this goes on.";
+    for (name, link, logged_in) in [
+        ("starting", Link::Starting, false),
+        ("missing", Link::Missing, false),
+        ("failed", Link::Failed(why.repeat(3)), false),
+        ("signed-out", Link::On, false),
+        ("idle", Link::On, true),
+    ] {
+        let note = widget::View::Note(Note::about(&link, logged_in, "command-center"));
+        save(&format!("note-{name}"), None, &note, None)?;
+    }
+    Ok(())
 }
 
 fn dir() -> PathBuf {

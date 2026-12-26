@@ -36,6 +36,7 @@ Each one loads and unloads on its own from the overlay. With a module off, Windo
 | **Screenshots** | Copies pictures of the screen and saves them in your Screenshots folder |
 | **Clipboard** | Finds what you copied earlier and pastes it |
 | **Switcher** | Switches between open windows with Alt+Tab |
+| **Widgets** | Puts games and what is playing on the desktop, behind all windows |
 
 Good to know:
 
@@ -53,6 +54,8 @@ Good to know:
 - **Alt+Tab:** a quick press goes straight to the previous window. While Alt is held, Tab, Shift+Tab, the arrows or the
   mouse select a window, and letting go of Alt opens it. Type to search, press 1 to 9 to jump to a window, Delete to
   close one, Esc to cancel. In fullscreen programs and admin windows you get Windows' own Alt+Tab.
+- **Widgets:** drag one by any empty part of it. It snaps to the edges and to the others, and stays there. The
+  **Widgets** page of the overlay turns each one on and off. They come from Games and Music, so those have to be on.
 
 ### Spotify
 
@@ -70,6 +73,9 @@ command-center runs.
 The first game is Corporate Clash. Add an account on its page, and it can also install the game. **Play** looks for an
 update first, installs it and then starts. Accounts that belong together can be a group and start with one click, each
 window in a quarter of the screen.
+
+The widget is for playing and updating, and the page for accounts and groups. The widget asks the game's server only
+when you click something.
 
 A password is sent to the game's server once and not kept. The key it answers with is in Windows Credential Manager.
 

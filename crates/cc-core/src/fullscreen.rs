@@ -1,4 +1,4 @@
-//! Whether a fullscreen program covers the monitor a bar is on.
+//! Whether a fullscreen program covers the monitor a bar or a widget is on.
 //!
 //! Explorer has a notice for bars about this (`ABN_FULLSCREENAPP`), but for the same program it comes at some
 //! times and not at others. So this looks at the windows, from front to back, until one of them decides.
@@ -14,7 +14,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::BOOL;
 
 /// Nothing a program shows is behind these.
-const DESKTOP: [&str; 2] = ["Progman", "WorkerW"];
+pub const DESKTOP: [&str; 2] = ["Progman", "WorkerW"];
 /// Alt+Tab and Task View.
 const SWITCHER: &str = "XamlExplorerHostIslandWindow";
 /// Parts of Windows that can cover everything for a moment, such as Alt+Tab and Start.
@@ -84,13 +84,21 @@ unsafe extern "system" fn look(h: HWND, search: LPARAM) -> BOOL {
 
 impl Search {
     fn ask(&self, h: HWND) -> Option<bool> {
-        unsafe {
-            if !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() || is_cloaked(h) {
-                return None;
-            }
-            Facts::of(h, self.monitor, self.front, &mut ClassName::default())?.covered(self.rect)
+        if !can_be_seen(h) {
+            return None;
         }
+        Facts::of(h, self.monitor, self.front, &mut ClassName::default())?.covered(self.rect)
     }
+}
+
+/// Unless something is in front of it.
+pub fn can_be_seen(h: HWND) -> bool {
+    unsafe { IsWindowVisible(h).as_bool() && !IsIconic(h).as_bool() && !is_cloaked(h) }
+}
+
+/// Cut off after 63 characters.
+pub fn class_name(h: HWND) -> String {
+    ClassName::default().of(h).to_string()
 }
 
 /// On another virtual desktop, or a Store app that is not really open.

@@ -18,6 +18,7 @@ pub struct Config {
     pub modules: Modules,
     pub music: Music,
     pub games: Games,
+    pub widgets: Widgets,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -39,6 +40,7 @@ pub struct Modules {
     pub screenshots: bool,
     pub clipboard: bool,
     pub switcher: bool,
+    pub widgets: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -75,6 +77,23 @@ pub struct GameGroup {
     pub accounts: Vec<String>,
 }
 
+/// What is on the desktop. A widget that is not in here is on, in a place that is free.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Widgets {
+    /// `Widget::id` of those turned off.
+    pub off: Vec<String>,
+    pub places: Vec<WidgetPlace>,
+}
+
+/// Where the user has put a widget: its top left corner on the desktop, in physical pixels.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WidgetPlace {
+    pub id: String,
+    pub x: i32,
+    pub y: i32,
+}
+
 impl Default for Hotkeys {
     fn default() -> Hotkeys {
         let ctrl = |vk| Hotkey { ctrl: true, alt: false, shift: false, win: false, vk };
@@ -100,6 +119,7 @@ impl Default for Modules {
             screenshots: true,
             clipboard: true,
             switcher: true,
+            widgets: true,
         }
     }
 }
@@ -116,6 +136,7 @@ impl Modules {
             "screenshots" => self.screenshots,
             "clipboard" => self.clipboard,
             "switcher" => self.switcher,
+            "widgets" => self.widgets,
             _ => true,
         }
     }
@@ -130,6 +151,7 @@ impl Modules {
             "screenshots" => self.screenshots = on,
             "clipboard" => self.clipboard = on,
             "switcher" => self.switcher = on,
+            "widgets" => self.widgets = on,
             _ => {}
         }
     }
@@ -166,6 +188,10 @@ mod tests {
         let config = Config {
             dock_pins: vec!["a".into()],
             games: Games { accounts: vec![account("a", Some(2)), account("b", None)], groups: vec![group] },
+            widgets: Widgets {
+                off: vec!["music".into()],
+                places: vec![WidgetPlace { id: "clash".into(), x: -1900, y: 60 }],
+            },
             ..Default::default()
         };
         let text = toml::to_string_pretty(&config).unwrap();
@@ -173,6 +199,7 @@ mod tests {
         let partial: Config = toml::from_str("[hotkeys]\noverlay = \"Ctrl+F1\"").unwrap();
         assert_eq!(partial.hotkeys.overlay.to_string(), "Ctrl+F1");
         assert_eq!(partial.hotkeys.launcher.to_string(), "Ctrl+Tab");
-        assert!(partial.modules.bars);
+        assert!(partial.modules.bars && partial.modules.widgets);
+        assert_eq!(partial.widgets, Widgets::default());
     }
 }

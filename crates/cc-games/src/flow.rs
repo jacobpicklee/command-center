@@ -195,10 +195,10 @@ impl Flow {
         self.check_if_idle();
     }
 
-    /// An update goes on without the page. A check only does if somebody waits for it.
-    pub fn closed(&mut self) {
+    /// An update goes on without the page. A check only does if somebody waits for it, or still sees it elsewhere.
+    pub fn closed(&mut self, seen_elsewhere: bool) {
         self.open = false;
-        if matches!(self.work, Work::Checking { .. }) && self.wanted.is_empty() {
+        if !seen_elsewhere && matches!(self.work, Work::Checking { .. }) && self.wanted.is_empty() {
             self.work = Work::Nothing;
             self.trying_again = false;
             self.effects.push(Effect::Stop);
@@ -472,6 +472,10 @@ impl Flow {
 
     pub fn pid_of(&self, account: &str) -> Option<u32> {
         self.playing.iter().find(|p| p.account == account).map(|p| p.pid)
+    }
+
+    pub fn accounts(&self) -> &[String] {
+        &self.accounts
     }
 
     pub fn work(&self) -> &Work {

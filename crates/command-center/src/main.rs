@@ -87,6 +87,13 @@ static MODULES: &[ModuleDef] = &[
         listed: true,
         parts: &[Part { name: "switcher", load: cc_switcher::load }],
     },
+    ModuleDef {
+        id: "widgets",
+        name: "Widgets",
+        about: "games and music on the desktop",
+        listed: true,
+        parts: &[Part { name: "widgets", load: cc_widgets::load }],
+    },
     #[cfg(feature = "crash-test")]
     ModuleDef {
         id: "crash-test",

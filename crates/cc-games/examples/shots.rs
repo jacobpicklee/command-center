@@ -1,11 +1,12 @@
 //! Pictures of every state, with invented names: `cargo run -p cc-games --example shots`
 
 use cc_core::theme::{BASE, MANTLE, RADIUS};
-use cc_core::{Bitmap, Canvas, GameAccount, GameGroup, Id, Image, Page, Rect, Result, shot};
+use cc_core::{Bitmap, Canvas, GameAccount, GameGroup, Id, Image, Page, Rect, Result, Widget, shot};
 use cc_games::flow::{Effect, Flow, Look, Serial, Updated};
 use cc_games::form::{Field, Form};
 use cc_games::text::Words;
 use cc_games::view::{self, Body, Main, More, View, paint};
+use cc_games::widget;
 use cc_play::{Check, Error, GameFile, Progress, Status};
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -100,8 +101,20 @@ fn four() -> Vec<GameAccount> {
     ACCOUNTS.iter().map(account).collect()
 }
 
+/// The page and the widget in this state.
 fn page(name: &str, hover: Option<Id>, flow: &Flow) -> Result<()> {
-    save(name, hover, &main_view(flow, &four(), &[cats()]))
+    save(name, hover, &main_view(flow, &four(), &[cats()]))?;
+    save_widget(name, hover, &widget::View::new(flow, &four(), &[cats()], WORDS, Instant::now()))
+}
+
+fn save_widget(name: &str, hover: Option<Id>, view: &widget::View) -> Result<()> {
+    let icon = Image::from_bytes(cc_play::GAMES[0].icon(), 40).and_then(|i| Bitmap::new(&i)).ok();
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/shots/cc-games-widget-{name}.png"));
+    let (w, h) = view.size();
+    shot::png(&path, w, h, hover, shot::DESKTOP, |c| {
+        Widget::paint_frame(c);
+        widget::paint(view, icon.as_ref(), c);
+    })
 }
 
 fn main_pages() -> Result<()> {
@@ -111,6 +124,9 @@ fn main_pages() -> Result<()> {
     page("ready-hover-play", Some(view::ACCOUNT_PLAY + 1), &ready)?;
     page("ready-hover-account", Some(view::ACCOUNT + 1), &ready)?;
     page("ready-hover-group", Some(view::GROUP), &ready)?;
+    page("ready-hover-check", Some(view::CHECK_AGAIN), &ready)?;
+    let unknown = Flow::new(all());
+    page("unknown", Some(widget::SETUP), &unknown)?;
 
     let (mut flow, check) = opened(all(), Ok(online()));
     flow.progress(check, Progress::Checking { done: 12, of: 76 }, now);
@@ -171,6 +187,7 @@ fn main_pages() -> Result<()> {
     page("closed", None, &flow)?;
 
     let (flow, _) = opened(Vec::new(), Ok(online()));
+    save_widget("empty", None, &widget::View::new(&flow, &[], &[], WORDS, now))?;
     save("empty", None, &main_view(&flow, &[], &[]))
 }
 
@@ -186,6 +203,10 @@ fn crowded() -> Result<()> {
     let groups = [cats(), GameGroup { name: long.repeat(2), accounts: names, ..cats() }];
     let mut view = main_view(&flow, &accounts, &groups);
     save("many", None, &view)?;
+    let mut small = widget::View::new(&flow, &accounts, &groups, WORDS, Instant::now());
+    save_widget("many", None, &small)?;
+    small.scroll = small.max_scroll();
+    save_widget("many-scrolled", None, &small)?;
     let most = view::max_scroll(&view);
     if let Body::Main(main) = &mut view.body {
         main.scroll = most;

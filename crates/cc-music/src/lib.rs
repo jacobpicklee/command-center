@@ -1,7 +1,7 @@
 //! What is playing, and the player. Spotify through Soloist first, and otherwise what Windows says is playing.
 //!
-//! While nothing is open it only listens, and tells the other modules what plays. Everything the player and the page
-//! draw is made when they open and dropped when they close.
+//! While nothing is open it only listens, and tells the other modules what plays. Everything the player, the page and
+//! the widget draw is made when they are seen and dropped when they are not.
 
 mod choice;
 mod output;
@@ -11,10 +11,12 @@ pub mod page;
 #[doc(hidden)]
 pub mod player;
 mod spotify;
+#[doc(hidden)]
+pub mod widget;
 
 use cc_core::{
     Action, Bitmap, Button, Canvas, Ctx, Event, Id, Image, Input, Kind, Module, Monitor, Page, PageIcon, PageInput,
-    Playing, PxRect, Result, Section, Surface, System, at_cursor, log,
+    Playing, PxRect, Rect, Result, Section, Surface, System, Widget, WidgetInput, at_cursor, log,
 };
 use cc_soloist::{Can, Command, Link, Settings, Soloist, State, Status, now_ms};
 use cc_sys::{audio, media};
@@ -58,8 +60,21 @@ struct Panel {
     monitor: Monitor,
     tab: Tab,
     scroll: f32,
-    /// The current cover as it is drawn, and what it was made from.
-    cover: Option<(Arc<Image>, Bitmap)>,
+    cover: Cover,
+}
+
+/// The current cover as it is drawn, and what it was made from.
+#[derive(Default)]
+struct Cover(Option<(Arc<Image>, Bitmap)>);
+
+/// The widget on the desktop.
+#[derive(Default)]
+struct Desk {
+    /// Of its monitor. `None` while nobody sees it.
+    scale: Option<f32>,
+    cover: Cover,
+    /// As it was last shown.
+    shown: Option<(widget::View, Option<Arc<Image>>)>,
 }
 
 struct Music {
@@ -83,6 +98,7 @@ struct Music {
     /// The small cover, and what it was made from.
     small: Option<(Arc<Image>, Arc<Image>)>,
     panel: Option<Panel>,
+    desk: Desk,
     form: Form,
     page_open: bool,
 }
@@ -121,10 +137,12 @@ pub fn load_with(ctx: &Ctx, settings: fn(&str) -> Settings) -> Result<Box<dyn Mo
         told: None,
         small: None,
         panel: None,
+        desk: Desk::default(),
         page_open: false,
     };
     music.start();
     music.show_page();
+    music.show_widget();
     Ok(Box::new(music))
 }
 
@@ -150,6 +168,7 @@ impl Module for Music {
             }
             Event::Timer(id) => self.timer(id),
             Event::Page(PAGE, input) => self.page_input(input),
+            Event::Widget(PAGE, input) => self.widget_input(input),
             Event::System(System::DisplayChanged) => self.close(),
             Event::System(System::ConfigChanged) => self.follow_config(),
             Event::System(System::Resumed) => {
@@ -327,7 +346,7 @@ impl Music {
         let Some(monitor) = at_cursor() else { return };
         match self.ctx.surface(Kind::Panel, place(&monitor, player::HEIGHT), &monitor) {
             Ok(surface) => {
-                self.panel = Some(Panel { surface, monitor, tab: Tab::Playing, scroll: 0.0, cover: None });
+                self.panel = Some(Panel { surface, monitor, tab: Tab::Playing, scroll: 0.0, cover: Cover::default() });
                 self.draw();
             }
             Err(e) => log!("no player: {e}"),
@@ -342,15 +361,26 @@ impl Music {
         self.changed();
     }
 
+    /// The player and the widget. The timer only runs while one of them shows a seek bar that moves.
     fn draw(&mut self) {
+        let player_moves = self.draw_panel();
+        let widget_moves = self.show_widget();
+        match player_moves || widget_moves {
+            true => self.ctx.once(TICK, Duration::from_secs(1)),
+            false => self.ctx.cancel(TICK),
+        }
+    }
+
+    /// Whether the seek bar moves on.
+    fn draw_panel(&mut self) -> bool {
         if self.panel.is_none() {
-            return;
+            return false;
         }
         let (cover, device) = (self.cover().cloned(), self.device());
-        let Some(panel) = &mut self.panel else { return };
-        panel.follow_cover(cover);
+        let Some(panel) = &mut self.panel else { return false };
+        panel.cover.follow(cover, player::COVER, player::COVER_RADIUS, panel.monitor.scale);
         let Panel { surface, monitor, tab, scroll, cover } = panel;
-        let cover = cover.as_ref().map(|c| &c.1);
+        let cover = cover.bitmap();
         let state = self.spotify.state();
         let playback = &state.playback;
         *scroll = scroll.clamp(0.0, player::max_scroll(playback.queue.len(), state.error.is_some())).round();
@@ -387,10 +417,7 @@ impl Music {
         };
         surface.set_rect(place(monitor, player::height(&view)));
         surface.draw(|c| player::paint(&view, c));
-        match moves {
-            true => self.ctx.once(TICK, Duration::from_secs(1)),
-            false => self.ctx.cancel(TICK),
-        }
+        moves
     }
 
     fn timer(&mut self, id: u32) {
@@ -415,7 +442,11 @@ impl Music {
             Input::Key { vk, .. } => self.key(vk),
             Input::Wheel { delta, .. } => self.wheel(delta),
             Input::Down { id: Some(id @ (player::SEEK | player::VOLUME)), button: Button::Left, x, .. }
-            | Input::Drag { id: id @ (player::SEEK | player::VOLUME), x, .. } => self.slide(id, x),
+            | Input::Drag { id: id @ (player::SEEK | player::VOLUME), x, .. } => {
+                if let Some(track) = self.panel.as_ref().and_then(|p| p.surface.area(id)) {
+                    self.slide(id, track, x);
+                }
+            }
             Input::Click { id, button: Button::Left, .. } => self.click(id),
             Input::Hover(_) | Input::Down { .. } => {}
             _ => return,
@@ -472,8 +503,8 @@ impl Music {
         }
     }
 
-    fn slide(&mut self, id: Id, x: f32) {
-        let Some(track) = self.panel.as_ref().and_then(|p| p.surface.area(id)) else { return };
+    /// The slider that lies at `track` was pressed at `x`, or dragged there.
+    fn slide(&mut self, id: Id, track: Rect, x: f32) {
         let value = Canvas::slider_value(track, x);
         if id == player::VOLUME {
             let command = self.spotify.set_volume((value * 100.0).round() as u8);
@@ -536,26 +567,115 @@ impl Music {
     }
 }
 
-impl Panel {
-    /// Makes the cover as large as it is drawn on this monitor.
-    fn follow_cover(&mut self, cover: Option<Arc<Image>>) {
-        if let (Some(new), Some((old, _))) = (&cover, &self.cover)
+// The widget.
+impl Music {
+    fn widget_input(&mut self, input: WidgetInput) {
+        match input {
+            WidgetInput::Shown { scale } => self.desk = Desk { scale: Some(scale), ..Desk::default() },
+            // Shown once more, so that the cover does not stay in what `cc-widgets` holds.
+            WidgetInput::Hidden => self.desk = Desk::default(),
+            WidgetInput::Input(
+                Input::Down { id: Some(player::SEEK), button: Button::Left, x, .. }
+                | Input::Drag { id: player::SEEK, x, .. },
+            ) => {
+                if self.showing_spotify() {
+                    let duration = self.spotify.state().playback.track.duration_ms;
+                    self.slide(player::SEEK, widget::seek_area(duration), x);
+                }
+            }
+            WidgetInput::Input(Input::Click { id: widget::PLAYER, button: Button::Left, .. }) => {
+                self.ctx.act(Action::Player);
+            }
+            WidgetInput::Input(Input::Click { id, button: Button::Left, .. }) => self.click(id),
+            WidgetInput::Input(_) => return,
+        }
+        self.draw();
+    }
+
+    fn widget_view(&self) -> widget::View {
+        let state = self.spotify.state();
+        let playback = &state.playback;
+        match (self.choice.now(), &self.program) {
+            (Some(Source::Spotify), _) => widget::View::Song(widget::Song {
+                title: playback.track.title.clone(),
+                artist: playback.track.artist.clone(),
+                from: widget::From::Spotify {
+                    // Nothing else is worth drawing it again for.
+                    position_ms: self.spotify.position(now_ms()) / 500 * 500,
+                    duration_ms: playback.track.duration_ms,
+                    can_seek: self.spotify.can(Can::Seek) && playback.track.duration_ms > 0,
+                },
+                playing: self.spotify.plays_here(),
+                can_toggle: self.spotify.can_toggle(),
+                can_previous: self.spotify.can(Can::Previous),
+                can_next: self.spotify.can(Can::Next),
+                error: state.error.clone(),
+            }),
+            (Some(Source::Program), Some(program)) => widget::View::Song(widget::Song {
+                title: program.title.clone(),
+                artist: program.artist.clone(),
+                from: widget::From::Program(program.app.clone()),
+                playing: program.playing,
+                can_toggle: true,
+                can_previous: program.can_prev,
+                can_next: program.can_next,
+                error: None,
+            }),
+            _ => widget::View::Note(Note::about(&state.link, playback.logged_in, &self.device())),
+        }
+    }
+
+    /// Whether the seek bar moves on. While nobody sees the widget, it only has to be there for `cc-widgets` to find.
+    fn show_widget(&mut self) -> bool {
+        if self.desk.scale.is_none() && self.desk.shown.is_some() {
+            return false;
+        }
+        let view = self.widget_view();
+        let image = self.cover().cloned().filter(|_| self.desk.scale.is_some());
+        let same = |old: &Option<Arc<Image>>| old.as_ref().map(Arc::as_ptr) == image.as_ref().map(Arc::as_ptr);
+        if !self.desk.shown.as_ref().is_some_and(|(old, cover)| *old == view && same(cover)) {
+            let scale = self.desk.scale.unwrap_or(1.0);
+            self.desk.cover.follow(image.clone(), widget::COVER, widget::COVER_RADIUS, scale);
+            self.desk.shown = Some((view.clone(), image));
+            let cover = self.desk.cover.bitmap().cloned();
+            self.ctx.show_widget(Widget {
+                id: PAGE,
+                name: "Spotify",
+                about: "what is playing",
+                size: widget::SIZE,
+                paint: Rc::new(move |c| widget::paint(&view, cover.as_ref(), c)),
+            });
+        }
+        let state = self.spotify.state();
+        let moves = state.link == Link::On && state.playback.status == Status::Playing;
+        self.desk.scale.is_some() && self.showing_spotify() && moves
+    }
+}
+
+impl Cover {
+    fn bitmap(&self) -> Option<&Bitmap> {
+        self.0.as_ref().map(|c| &c.1)
+    }
+
+    /// Makes the cover as large as it is drawn, unless that was done already.
+    fn follow(&mut self, cover: Option<Arc<Image>>, side: f32, radius: f32, scale: f32) {
+        if let (Some(new), Some((old, _))) = (&cover, &self.0)
             && Arc::ptr_eq(new, old)
         {
             return;
         }
-        let scale = self.monitor.scale;
-        self.cover = cover.and_then(|image| {
-            let bitmap = draw_cover(&image, scale)?;
+        self.0 = cover.and_then(|image| {
+            let bitmap = draw_cover(&image, side, radius, scale)?;
             Some((image, bitmap))
         });
     }
 }
 
+/// `side` and `radius` are logical pixels.
 #[doc(hidden)]
-pub fn draw_cover(image: &Image, scale: f32) -> Option<Bitmap> {
-    let mut image = image.square().fit((player::COVER * scale).round() as u32)?;
-    image.round(player::COVER_RADIUS * scale);
+pub fn draw_cover(image: &Image, side: f32, radius: f32, scale: f32) -> Option<Bitmap> {
+    let mut image = image.square().fit((side * scale).round() as u32)?;
+    image.round(radius * scale);
     Bitmap::new(&image).ok()
 }
 

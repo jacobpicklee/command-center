@@ -69,6 +69,79 @@ impl Bench {
     }
 }
 
+/// The widget as `cc-widgets` would get it.
+impl Bench {
+    fn widget(&self) -> widget::View {
+        assert_eq!(self.page.ctx.widgets().len(), 1);
+        (*self.page.widget.as_ref().expect("a widget").0).clone()
+    }
+    fn on_widget(&mut self, id: Id) {
+        let click = Input::Click { id, button: Button::Left, x: 0.0, y: 0.0, double: false };
+        self.page.widget_input(WidgetInput::Input(click));
+    }
+}
+
+#[test]
+fn the_widget_asks_nobody_until_it_is_clicked() {
+    let mut b = Bench::new("widget-quiet", &["A", "B"]);
+    b.page.widget_input(WidgetInput::Shown { scale: 1.0 });
+    assert_eq!(b.widget().accounts.len(), 2);
+    assert!(matches!(b.page.flow.work(), Work::Nothing) && b.page.flow.status().is_none());
+    b.on_widget(view::CHECK_AGAIN);
+    assert_eq!(b.widget().status, "Checking files");
+    b.page.input(PageInput::Opened);
+    b.page.input(PageInput::Closed);
+    assert!(!b.page.stop.load(Relaxed), "the widget still shows this check");
+    b.checked(0);
+    assert_eq!(b.widget().status, "Up to date");
+}
+
+#[test]
+fn playing_and_updating_on_the_widget() {
+    let mut b = Bench::new("widget-play", &["A", "B"]);
+    b.page.change(|games| {
+        lists::save_group(
+            games,
+            None,
+            GameGroup { game: game(), name: "Both".into(), accounts: vec!["A".into(), "B".into()] },
+        )
+    });
+    b.page.widget_input(WidgetInput::Shown { scale: 1.0 });
+    b.on_widget(view::GROUP_PLAY);
+    b.checked(2);
+    let Work::Updating { serial, .. } = *b.page.flow.work() else { panic!("playing updates first") };
+    let step = Progress::Downloading { done: 0, of: 2, bytes: 1, of_bytes: 2 };
+    b.page.news(News::Progress(serial, step));
+    assert_eq!(b.widget().card.unwrap().bar, Some(0.5), "also while the page is closed");
+    b.on_widget(view::ACCOUNT_PLAY + 1);
+    assert_eq!(b.page.flow.doing("B"), Doing::Nothing, "taken back");
+
+    b.page.widget_input(WidgetInput::Hidden);
+    let before = b.widget();
+    b.page.news(News::Updated(serial, Updated::Done));
+    assert_eq!(b.widget(), before, "covered, so it is not drawn");
+    b.page.widget_input(WidgetInput::Shown { scale: 1.0 });
+    assert_eq!((b.widget().accounts[0].doing, b.widget().card), (Doing::Starting, None));
+    b.on_widget(view::ACCOUNT_PLAY + 9);
+    b.on_widget(view::GROUP_PLAY + 9);
+}
+
+#[test]
+fn the_widget_leads_to_the_forms() {
+    let mut b = Bench::new("widget-forms", &["A"]);
+    b.page.widget_input(WidgetInput::Shown { scale: 1.0 });
+    b.on_widget(view::CHECK_AGAIN);
+    let Work::Checking { serial, .. } = *b.page.flow.work() else { panic!() };
+    let look = Look { installed: true, running: false, result: Err(Error::SignedOut) };
+    b.page.news(News::Checked(serial, look));
+    assert_eq!(b.widget().accounts[0].doing, Doing::SignedOut);
+    b.on_widget(view::ACCOUNT_PLAY);
+    assert_eq!(b.form().unwrap().kind, Kind::SignIn("A".into()));
+    b.key(ESC);
+    b.on_widget(view::ADD_ACCOUNT);
+    assert_eq!(b.form().unwrap().kind, Kind::NewAccount);
+}
+
 const TAB: u16 = 0x09;
 const ENTER: u16 = 0x0D;
 

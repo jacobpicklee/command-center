@@ -35,6 +35,7 @@ cc-games = { path = "crates/cc-games" }
 cc-screenshots = { path = "crates/cc-screenshots" }
 cc-clipboard = { path = "crates/cc-clipboard" }
 cc-switcher = { path = "crates/cc-switcher" }
+cc-widgets = { path = "crates/cc-widgets" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "allow"

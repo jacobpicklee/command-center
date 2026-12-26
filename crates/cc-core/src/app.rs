@@ -1,7 +1,9 @@
 //! The module system and main loop.
 
 use crate::queue::{self, Owner, Queued};
-use crate::{Canvas, Config, Hotkey, Input, Kind, Monitor, Page, PageInput, PxRect, Surface, SurfaceId};
+use crate::{
+    Canvas, Config, Hotkey, Input, Kind, Monitor, Page, PageInput, PxRect, Surface, SurfaceId, Widget, WidgetInput,
+};
 use cc_base::{Callback, Image, log, no_panic};
 use std::any::Any;
 use std::cell::{Cell, Ref, RefCell};
@@ -55,6 +57,8 @@ pub enum Capture {
 pub enum System {
     /// Monitors were added, removed or resized: rebuild your surfaces.
     DisplayChanged,
+    /// A bar has reserved space on a monitor, or gave it back. Comes several times in a row.
+    WorkAreaChanged,
     ExplorerRestarted,
     /// The PC woke up; timers may have been late.
     Resumed,
@@ -69,6 +73,8 @@ pub enum System {
     Playing(Option<Playing>),
     /// A page was shown, changed or hidden.
     PagesChanged,
+    /// A widget was shown or changed.
+    WidgetsChanged,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -90,6 +96,8 @@ pub enum Event {
     System(System),
     /// Something happened to this module's page with this id.
     Page(&'static str, PageInput),
+    /// Something happened to this module's widget with this id.
+    Widget(&'static str, WidgetInput),
 }
 
 /// One part of the program. Dropping it unloads it, so `Drop` must undo everything it did to Windows.
@@ -155,6 +163,7 @@ struct Runtime {
     hotkeys_paused: Cell<bool>,
     wanted: RefCell<Vec<Wanted>>,
     pages: RefCell<Vec<(Owner, Page)>>,
+    widgets: RefCell<Vec<(Owner, Widget)>>,
 }
 
 /// Requests a module made while it was running, handled once it returns.
@@ -164,6 +173,7 @@ enum Wanted {
     Module(String, bool),
     Fail(Owner, String),
     Page(&'static str, PageInput),
+    Widget(&'static str, WidgetInput),
     Quit,
 }
 
@@ -303,11 +313,40 @@ impl Ctx {
     }
     /// For the overlay: draws a page. If that panics, the module behind the page is dropped and not the overlay.
     pub fn paint_page(&self, page: &Page, c: &Canvas) {
-        let drawn = catch_unwind(AssertUnwindSafe(|| c.clipped(Page::AREA, |c| (page.paint)(c))));
-        if let Err(panic) = drawn {
-            let owner = self.runtime.page_owner(page.id).unwrap_or_default();
-            self.runtime.want(Wanted::Fail(owner, panic_text(&*panic)));
+        let owner = self.runtime.page_owner(page.id);
+        self.paint_for(owner, || c.clipped(Page::AREA, |c| (page.paint)(c)));
+    }
+    /// Draws something that belongs to `owner`, and fails that module if it panics.
+    fn paint_for(&self, owner: Option<Owner>, paint: impl FnOnce()) {
+        if let Err(panic) = catch_unwind(AssertUnwindSafe(paint)) {
+            self.runtime.want(Wanted::Fail(owner.unwrap_or_default(), panic_text(&*panic)));
         }
+    }
+
+    /// Offers a widget for the desktop, or replaces the one with the same id. It goes when the module is unloaded.
+    /// It may be painted before it hears `Shown`.
+    pub fn show_widget(&self, widget: Widget) {
+        {
+            let mut widgets = self.runtime.widgets.borrow_mut();
+            match widgets.iter_mut().find(|(_, w)| w.id == widget.id) {
+                Some(old) => *old = (self.owner, widget),
+                None => widgets.push((self.owner, widget)),
+            }
+        }
+        self.broadcast(System::WidgetsChanged);
+    }
+    /// For `cc-widgets`: every widget there is, also those that are turned off.
+    pub fn widgets(&self) -> Vec<Widget> {
+        self.runtime.widgets.borrow().iter().map(|(_, w)| w.clone()).collect()
+    }
+    /// For `cc-widgets`: tells the module behind a widget what happened to it.
+    pub fn widget_input(&self, id: &'static str, input: WidgetInput) {
+        self.runtime.want(Wanted::Widget(id, input));
+    }
+    /// For `cc-widgets`: draws the inside. If that panics, the module behind the widget is dropped and no other.
+    pub fn paint_widget(&self, widget: &Widget, c: &Canvas) {
+        let owner = self.runtime.widget_owner(widget.id);
+        self.paint_for(owner, || c.clipped(c.bounds(), |c| (widget.paint)(c)));
     }
 
     /// Do not keep the borrow while calling `update_config`.
@@ -420,6 +459,7 @@ impl App {
             hotkeys_paused: Cell::new(false),
             wanted: RefCell::default(),
             pages: RefCell::default(),
+            widgets: RefCell::default(),
         });
         RUNTIME.set(Rc::downgrade(&runtime));
         Ok(App { runtime })
@@ -478,6 +518,7 @@ impl Runtime {
                     }
                 }
                 Queued::DisplayChanged => self.broadcast(System::DisplayChanged),
+                Queued::WorkAreaChanged => self.broadcast(System::WorkAreaChanged),
                 Queued::ExplorerRestarted => self.broadcast(System::ExplorerRestarted),
                 Queued::Resumed => self.broadcast(System::Resumed),
                 Queued::TimeChanged => self.broadcast(System::TimeChanged),
@@ -515,6 +556,11 @@ impl Runtime {
                     Wanted::Page(id, input) => {
                         if let Some(owner) = self.page_owner(id) {
                             self.send(owner, Event::Page(id, input));
+                        }
+                    }
+                    Wanted::Widget(id, input) => {
+                        if let Some(owner) = self.widget_owner(id) {
+                            self.send(owner, Event::Widget(id, input));
                         }
                     }
                     Wanted::Quit => return false,
@@ -602,6 +648,11 @@ impl Runtime {
     fn forget(&self, owner: Owner) {
         self.stop_timers(|t| t.owner == owner);
         self.pages.borrow_mut().retain(|(o, _)| *o != owner);
+        self.widgets.borrow_mut().retain(|(o, _)| *o != owner);
+    }
+
+    fn widget_owner(&self, id: &str) -> Option<Owner> {
+        self.widgets.borrow().iter().find(|(_, w)| w.id == id).map(|(owner, _)| *owner)
     }
 
     fn page_owner(&self, id: &str) -> Option<Owner> {
@@ -741,6 +792,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         WM_TIMER => queue::push(Queued::Timer(wp.0)),
         WM_HOTKEY => queue::push(Queued::Hotkey(wp.0 as i32)),
         WM_DISPLAYCHANGE | WM_DPICHANGED => queue::push(Queued::DisplayChanged),
+        WM_SETTINGCHANGE if wp.0 as u32 == SPI_SETWORKAREA.0 => queue::push(Queued::WorkAreaChanged),
         WM_POWERBROADCAST if wp.0 as u32 == PBT_APMRESUMEAUTOMATIC => queue::push(Queued::Resumed),
         WM_TIMECHANGE => queue::push(Queued::TimeChanged),
         WM_CLOSE => queue::push(Queued::Quit),
@@ -987,6 +1039,111 @@ mod tests {
             }],
         },
     ];
+
+    /// What the widgets' modules heard.
+    static WIDGETS_HEARD: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+    struct Offers(&'static str);
+    impl Module for Offers {
+        fn event(&mut self, event: Event) {
+            if let Event::Widget(id, input) = event {
+                WIDGETS_HEARD.lock().unwrap().push(format!("{} {id} {input:?}", self.0));
+            }
+        }
+    }
+    fn widget(id: &'static str, paint: impl Fn(&Canvas) + 'static) -> Widget {
+        Widget { id, name: id, about: "", size: (10.0, 10.0), paint: Rc::new(paint) }
+    }
+
+    /// Stands in for `cc-widgets`.
+    struct Desk(Ctx);
+    impl Module for Desk {
+        fn event(&mut self, event: Event) {
+            let ids = |ctx: &Ctx| ctx.widgets().iter().map(|w| w.id).collect::<Vec<_>>();
+            match event {
+                Event::Timer(1) => {
+                    assert_eq!(ids(&self.0), ["fine", "broken"]);
+                    self.0.widget_input("fine", WidgetInput::Shown { scale: 1.0 });
+                    self.0.widget_input("nobody's", WidgetInput::Hidden);
+                    for widget in self.0.widgets() {
+                        let drawn = crate::shot::render(10.0, 10.0, 1.0, None, |c| self.0.paint_widget(&widget, c));
+                        assert!(drawn.is_ok(), "{}: {drawn:?}", widget.id);
+                    }
+                    self.0.once(2, Duration::from_millis(1));
+                }
+                Event::Timer(2) => {
+                    assert_eq!(ids(&self.0), ["fine"], "the widget that panicked is gone with its module");
+                    assert!(matches!(self.0.modules()[1].state, State::Failed(_)));
+                    self.0.set_module("music", false);
+                    self.0.once(3, Duration::from_millis(1));
+                }
+                Event::Timer(3) => {
+                    assert!(ids(&self.0).is_empty(), "a widget goes when its module is turned off");
+                    WIDGETS_HEARD.lock().unwrap().push("end".into());
+                    self.0.quit();
+                }
+                _ => {}
+            }
+        }
+    }
+    static WIDGETS: &[ModuleDef] = &[
+        ModuleDef {
+            id: "music",
+            name: "",
+            about: "",
+            listed: true,
+            parts: &[Part {
+                name: "fine",
+                load: |ctx| {
+                    ctx.show_widget(widget("fine", |_| panic!("replaced, so never drawn")));
+                    ctx.show_widget(widget("fine", |_| {}));
+                    Ok(Box::new(Offers("fine module")))
+                },
+            }],
+        },
+        ModuleDef {
+            id: "games",
+            name: "",
+            about: "",
+            listed: true,
+            parts: &[Part {
+                name: "broken",
+                load: |ctx| {
+                    ctx.show_widget(widget("broken", |_| panic!("cannot paint")));
+                    Ok(Box::new(Offers("broken module")))
+                },
+            }],
+        },
+        ModuleDef {
+            id: "desk",
+            name: "",
+            about: "",
+            listed: false,
+            parts: &[Part {
+                name: "desk",
+                load: |ctx| {
+                    ctx.once(1, Duration::from_millis(1));
+                    Ok(Box::new(Desk(ctx.clone())))
+                },
+            }],
+        },
+    ];
+
+    #[test]
+    fn widgets_belong_to_their_module() {
+        let path = std::env::temp_dir().join(format!("cc-core-widgets-{}.toml", std::process::id()));
+        let config = Config {
+            hotkeys: crate::Hotkeys {
+                overlay: "Ctrl+Alt+Shift+F19".parse().unwrap(),
+                launcher: "Ctrl+Alt+Shift+F20".parse().unwrap(),
+            },
+            ..Default::default()
+        };
+        config.save(&path);
+        App::with_config(WIDGETS, |_| {}, path.clone()).unwrap().run();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(*WIDGETS_HEARD.lock().unwrap(), ["fine module fine Shown { scale: 1.0 }", "end"]);
+    }
 
     #[test]
     fn pages_belong_to_their_module() {

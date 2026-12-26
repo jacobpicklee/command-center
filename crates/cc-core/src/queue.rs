@@ -29,6 +29,8 @@ pub enum Input {
     Click { id: Id, button: Button, x: f32, y: f32, double: bool },
     /// Pointer moved with the left button held since `id` was pressed, even outside the surface.
     Drag { id: Id, x: f32, y: f32 },
+    /// The left button was let go after `Drag`, wherever that was, or something else took the pointer away.
+    Dropped { id: Id },
     /// Pointer moved, even outside the surface while a button is held. Only after `Surface::follow_pointer`.
     Move { x: f32, y: f32 },
     /// Button let go, wherever that was. Only after `Surface::follow_pointer`.
@@ -41,6 +43,8 @@ pub enum Input {
     Char(char),
     /// A panel lost the keyboard: the user clicked somewhere else.
     Blur,
+    /// Something fullscreen covers this `Kind::Desktop` surface, or no longer does.
+    Covered(bool),
 }
 
 pub(crate) enum Queued {
@@ -49,6 +53,7 @@ pub(crate) enum Queued {
     Timer(usize),
     Hotkey(i32),
     DisplayChanged,
+    WorkAreaChanged,
     ExplorerRestarted,
     Resumed,
     TimeChanged,

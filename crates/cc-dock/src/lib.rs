@@ -209,7 +209,7 @@ impl Module for Dock {
             // `cc-shell` hides the new taskbar, and our surfaces reserve their space again by themselves.
             // Look once more when Explorer is done.
             Event::System(System::ExplorerRestarted) => self.wait_for_space(),
-            Event::System(_) | Event::Page(..) => {}
+            Event::System(_) | Event::Page(..) | Event::Widget(..) => {}
         }
         // A dock on top of the taskbar would be worse than none.
         if !self.taskbar.is_hidden() {

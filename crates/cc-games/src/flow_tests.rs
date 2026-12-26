@@ -98,7 +98,7 @@ fn closing_stops_the_check_and_old_answers_count_for_nothing() {
     let mut f = flow();
     f.opened();
     let (old, _) = checking(&mut f);
-    f.closed();
+    f.closed(false);
     assert_eq!(f.take_effects(), [Effect::Stop]);
     f.opened();
     let (new, _) = checking(&mut f);
@@ -111,6 +111,17 @@ fn closing_stops_the_check_and_old_answers_count_for_nothing() {
     assert!(f.found().is_some());
     f.got_status(99, failed("not ours"));
     assert!(f.status().is_none());
+}
+
+#[test]
+fn closing_leaves_a_check_that_is_seen_elsewhere() {
+    let mut f = flow();
+    f.opened();
+    let (serial, _) = checking(&mut f);
+    f.closed(true);
+    assert_eq!(f.take_effects(), []);
+    f.checked(serial, look(Ok(found(0))), Instant::now());
+    assert!(f.found().is_some());
 }
 
 #[test]
@@ -169,7 +180,7 @@ fn play_joins_the_check_that_is_going_on() {
     f.opened();
     let (serial, _) = checking(&mut f);
     f.play([B], now);
-    f.closed();
+    f.closed(false);
     assert_eq!(f.take_effects(), [], "neither a second check nor an end to this one");
     f.checked(serial, look(Ok(found(0))), now);
     starts(&mut f, B, 7);
@@ -183,7 +194,7 @@ fn play_updates_and_then_starts() {
     let serial = updating(&mut f);
     assert!(f.is_updating());
     assert_eq!((f.doing(A), f.doing(B)), (Doing::Waiting, Doing::Waiting));
-    f.closed();
+    f.closed(false);
     assert_eq!(f.take_effects(), [], "an update goes on without the page");
     // Longer than a check stays fresh.
     let later = now + Duration::from_secs(900);

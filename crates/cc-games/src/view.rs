@@ -88,14 +88,14 @@ pub struct Main {
     pub scroll: f32,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccountRow {
     pub name: String,
     pub about: String,
     pub doing: Doing,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GroupRow {
     pub name: String,
     pub about: String,
@@ -124,10 +124,8 @@ impl Main {
             AccountRow { name: a.name.clone(), about: text::account(doing, a.slot, words), doing }
         };
         let group = |g: &GameGroup| {
-            let all: Vec<Doing> = g.accounts.iter().map(|name| flow.doing(name)).collect();
-            let playing = all.iter().filter(|d| **d == Doing::Playing).count();
-            let about = text::group(all.len(), playing, words);
-            GroupRow { name: g.name.clone(), about, play: group_play(&all) }
+            let (play, playing) = GroupPlay::of(flow, g);
+            GroupRow { name: g.name.clone(), about: text::group(g.accounts.len(), playing, words), play }
         };
         Main {
             icon: None,
@@ -143,6 +141,14 @@ impl Main {
             check_again: check_again && !accounts.is_empty(),
             scroll: 0.0,
         }
+    }
+}
+
+impl GroupPlay {
+    /// Also how many of the group are playing.
+    pub fn of(flow: &Flow, group: &GameGroup) -> (GroupPlay, usize) {
+        let all: Vec<Doing> = group.accounts.iter().map(|name| flow.doing(name)).collect();
+        (group_play(&all), all.iter().filter(|d| **d == Doing::Playing).count())
     }
 }
 
@@ -281,7 +287,7 @@ fn paint_main(main: &Main, words: Words, c: &Canvas) {
     }
 }
 
-fn paint_card(card: &Card, r: Rect, c: &Canvas) {
+pub fn paint_card(card: &Card, r: Rect, c: &Canvas) {
     c.fill(r, 8.0, MANTLE);
     let title = Style::new(13.5, if card.bad { RED } else { TEXT });
     let mut inner = r.inset(16.0, 12.0);

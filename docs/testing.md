@@ -24,7 +24,7 @@ cargo test -p cc-dock --lib -- --ignored --exact live_tests::on_the_desktop --no
 
 ```powershell
 cargo run -p cc-topbar --example shots     # also cc-dock, cc-launcher, cc-start, cc-center, cc-music, cc-games,
-                                           # cc-screenshots, cc-clipboard, cc-switcher
+                                           # cc-screenshots, cc-clipboard, cc-switcher, cc-widgets
 cargo run -p cc-core --example gallery -- target\shots\gallery.png     # every drawing element once
 cargo test -p command-center               # writes the overlay's pictures
 ```
@@ -58,6 +58,7 @@ Close the program first (`command-center --quit`). Two copies would fight over t
 | `cc-screenshots live` | Picking an area 40 times with a pointer that moves by itself, memory. With `hand`, the shortcuts |
 | `cc-clipboard live` | Finding, pasting and deleting entries of its own, memory. With `hand`, Win+V |
 | `cc-switcher live` | Alt+Tab with real keys and the mouse, between windows of its own, memory. With `hand`, all windows. With `toggle`, unloading |
+| `cc-widgets live` | Two invented widgets: clicks, dragging, a fullscreen window, off and on, memory. With `desktop`, Win+D. With `hand`, for trying |
 | `cc-net memory` | Memory during downloads, against a server of its own. Opens nothing |
 | `cc-play fetch` | Checking and updating a game against the real server. Opens nothing |
 
@@ -133,7 +134,7 @@ The small process is the guard. Always measure a release build.
 | Guard | 2 MB | 3 MB |
 
 A build with `crash-test` can also wear the program out. It opens and closes panels 280 times in all (`open`), or
-turns modules off and on 90 times in all (`toggle`). After about a minute it quits by itself:
+turns modules off and on 100 times in all (`toggle`). After about a minute it quits by itself:
 
 ```powershell
 $env:CC_CRASH = 'open'; target\release\command-center.exe; $env:CC_CRASH = $null
@@ -141,6 +142,6 @@ Get-Content "$env:LOCALAPPDATA\command-center\soak.txt"
 ```
 
 To see what a part costs, `idle` writes one line ten seconds after the start, and `panels` measures with each panel open
-and closed again. Both then quit.
+and closed again. `widgets` measures five times with the widgets and without them. All of them then quit.
 
 Memory may rise at first but has to level off. Handles, GDI and USER objects must not grow.

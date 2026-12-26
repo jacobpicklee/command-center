@@ -1,7 +1,8 @@
-//! A page in the overlay for each game: accounts, groups, updating and starting.
+//! For each game a page in the overlay, with accounts, groups, updating and starting, and a widget on the desktop for
+//! playing and updating.
 //!
-//! `flow` decides what happens next, `form` what was typed, `place` where windows go, `text` what it is called and
-//! `view` how it looks. None of them knows about threads or windows. `page` connects them.
+//! `flow` decides what happens next, `form` what was typed, `place` where windows go, `text` what it is called, and
+//! `view` and `widget` how it looks. None of them knows about threads or windows. `page` connects them.
 
 #[doc(hidden)]
 pub mod flow;
@@ -16,6 +17,8 @@ mod sheet;
 pub mod text;
 #[doc(hidden)]
 pub mod view;
+#[doc(hidden)]
+pub mod widget;
 
 #[cfg(test)]
 mod flow_tests;
@@ -68,6 +71,13 @@ impl Module for Games {
                     page.input(input);
                 }
             }
+            Event::Widget(id, input) => {
+                if let Some(page) = self.pages.iter_mut().find(|p| p.id() == id) {
+                    page.widget_input(input);
+                }
+            }
+            // What was up to date before the PC slept may no longer be.
+            Event::System(System::Resumed) => self.pages.iter_mut().for_each(GamePage::show),
             Event::System(System::ConfigChanged) => self.pages.iter_mut().for_each(GamePage::config_changed),
             _ => {}
         }

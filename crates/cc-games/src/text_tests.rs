@@ -50,6 +50,26 @@ fn answered(status: cc_play::Result<Status>) -> Flow {
 }
 
 #[test]
+fn the_widget_says_it_in_a_word_or_two() {
+    let now = Instant::now();
+    let mut flow = after(true, Ok(found(0, 0)), now);
+    assert_eq!(brief(&flow, now), ("Up to date".into(), true));
+    assert_eq!(brief(&flow, now + KNOWN_FOR), (CHECK.into(), true), "that was long ago");
+    flow.check(false);
+    assert_eq!(brief(&flow, now), ("Checking files".into(), false));
+    let check = serial(&mut flow);
+    flow.progress(check, Progress::Checking { done: 1, of: 3 }, now);
+    assert_eq!(brief(&flow, now).0, "Checking, 33%");
+    assert_eq!(brief(&after(true, Ok(found(2, 1)), now), now), (String::new(), false), "there is a card");
+    assert_eq!((character(Some(1), WORDS), character(None, WORDS)), ("Toon 2".into(), "Pick in game".into()));
+    let group = |accounts, playing| group_in_short(accounts, playing, WORDS);
+    assert_eq!(
+        [group(0, 0), group(1, 0), group(3, 0), group(3, 2)],
+        ["No accounts yet", "1 toon", "3 toons", "2 of 3 toons playing"]
+    );
+}
+
+#[test]
 fn up_to_date_and_playing() {
     let now = Instant::now();
     let mut flow = after(true, Ok(found(0, 0)), now);

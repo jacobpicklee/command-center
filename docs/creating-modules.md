@@ -329,6 +329,7 @@ shows them as pages.
 | `Event::Message(m)` | Something you sent yourself, from a worker or a service. `downcast` it to your type |
 | `Event::Timer(id)` | From `ctx.timer` or `ctx.once` |
 | `Event::System(System::DisplayChanged)` | Monitors changed. Open your surfaces again |
+| `Event::System(System::WorkAreaChanged)` | A bar reserved space or gave it back. Comes several times in a row |
 | `Event::System(System::ConfigChanged)` | Read `ctx.config()` again if you use it |
 | `Event::System(System::Resumed)` | The PC woke up. Timers may have been late |
 | `Event::System(System::TimeChanged)` | The clock or time zone was set |
@@ -337,8 +338,9 @@ shows them as pages.
 | `Event::System(System::Unread(n))` | The number of notifications |
 | `Event::System(System::Playing(p))` | What is playing: title, artist, cover. `None` if nothing is |
 | `Event::Page(id, input)` | One of your pages in the overlay was opened, closed or used |
+| `Event::Widget(id, input)` | One of your widgets is on the desktop, is hidden, or was used |
 
-Inputs are `Hover`, `Down`, `Click`, `Drag`, `Wheel`, `Key`, `Char` and `Blur`. Positions are logical pixels from the
+Inputs are `Hover`, `Down`, `Click`, `Drag`, `Dropped`, `Wheel`, `Key`, `Char`, `Blur` and `Covered`. Positions are logical pixels from the
 top left of the surface. After `surface.follow_pointer()` there are also `Move` and `Up`, for dragging over the whole
 surface, and no `Hover`, `Click` or `Drag`. After
 `surface.await_pointer()` a resting mouse points at nothing until it moves, for surfaces that open below it by
@@ -356,6 +358,7 @@ themselves.
 | `act(action)` | Asks whichever module provides it, such as `Action::Notifications` |
 | `broadcast(system)` | Tells every module |
 | `show_page(page)`, `hide_page(id)` | Adds, replaces or removes a page in the overlay |
+| `show_widget(widget)` | Offers a widget for the desktop, or replaces it |
 | `fail(why)` | Gives up: unloads this module and shows the reason in the overlay |
 
 ### Surfaces
@@ -368,6 +371,9 @@ picture that is ready.
 
 `Kind::Panel` takes the keyboard when it is first drawn, and gets `Input::Blur` when the user clicks elsewhere. Close
 it by dropping the `Surface`. Windows then gives the keyboard back to the program that had it.
+
+`Kind::Desktop` lies behind all other windows and never takes the keyboard. It is what `cc-widgets` puts widgets on. A
+module offers a widget instead of opening one itself.
 
 Build the rectangle in physical pixels: logical size times `monitor.scale`. `popup_rect` places a popup next to
 something and keeps it on the monitor. `monitors()`, `primary()` and `at_cursor()` find one.
@@ -425,6 +431,31 @@ Event::Page("space", PageInput::Closed) => self.forget(),
 
 Call `show` in `load` too, or the page is not listed. The overlay redraws hover by itself. On `Closed`, let go of
 bitmaps and of everything else that only the page needed. `ctx.act(Action::Page("space"))` opens the overlay there.
+
+**A widget on the desktop.** For what people want to see or use without opening anything. Offer it in `load`, and again
+after every change. The frame, moving and the switch in the overlay come with it:
+
+```rust
+fn show_widget(&mut self) {
+    let view = self.view.clone();
+    self.ctx.show_widget(Widget {
+        id: "space",
+        name: "Space",
+        about: "free space of the first drive",
+        size: (view::WIDTH, view::HEIGHT),
+        paint: Rc::new(move |c| view::paint(&view, c)),
+    });
+}
+
+// In `event`:
+Event::Widget("space", WidgetInput::Shown { .. }) => self.read(),
+Event::Widget("space", WidgetInput::Input(Input::Click { id: view::PILL, .. })) => self.read(),
+Event::Widget("space", WidgetInput::Hidden) => self.forget(),
+```
+
+It is visible most of the day, so be strict. Offer it again only if it looks different. Between `Hidden` and `Shown`,
+run no timer for it and keep no bitmap. What is not clickable moves the widget, so leave some room. `Shown` has the scale
+of the monitor, for making bitmaps in the right size.
 
 **A new game.** Copy `crates/cc-play/src/clash.rs`, describe the game in it, and add it to `GAMES` in `lib.rs`.
 Accounts, groups, updating and the pages come with it. Let the game say no more than it has to: what another game could

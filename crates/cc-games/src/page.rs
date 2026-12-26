@@ -1,17 +1,18 @@
-//! One game's page: hands what happens to `Flow` and `Form`, does what they ask for, and shows the result.
+//! One game's page and widget: hands what happens to `Flow` and `Form`, does what they ask for, and shows the result.
 
 use crate::flow::{Doing, Effect, Flow, Look, Serial, Updated, Work};
 use crate::form::{Form, Order, Want, same};
 use crate::lists;
 use crate::place::{self, Do, Settle};
-use crate::text::{Press, Words};
+use crate::text::{KNOWN_FOR, Press, Words};
 use crate::view::{self, Body, Main, More, View};
+use crate::widget;
 use crate::{Msg, TIMERS};
 use cc_base::no_panic;
 use cc_core::theme::{ACCENT, Color, GREEN};
 use cc_core::{
-    Bitmap, Button, Callback, Ctx, GameAccount, GameGroup, Games, Id, Image, Input, Page, PageIcon, PageInput, PxRect,
-    Section, log, primary,
+    Action, Bitmap, Button, Callback, Ctx, GameAccount, GameGroup, Games, Id, Image, Input, Page, PageIcon, PageInput,
+    PxRect, Section, Widget, WidgetInput, log, primary,
 };
 use cc_play::{Check, Error, Game, Progress, Running, Status};
 use cc_wins::{Bounds, Moved, ProcessWindows};
@@ -30,6 +31,8 @@ const RESTED: u32 = 0;
 const PLACE: u32 = 1;
 /// Timer: "5 minutes ago" is wrong by now. Only while the page is open.
 const MINUTE: u32 = 2;
+/// Timer: the last check is too long ago for the widget to say "Up to date".
+const FORGET: u32 = 3;
 
 const PANICKED: &str = "Something went wrong here. The log has more.";
 
@@ -97,6 +100,11 @@ pub struct GamePage {
     listed: Option<Listing>,
     /// On screen now. Row numbers in clicks count from here.
     shown: Option<Rc<View>>,
+    /// The widget is on the desktop and nothing fullscreen covers it.
+    seen: bool,
+    /// As it was last shown, and whether that was with the game's icon.
+    widget: Option<(Rc<widget::View>, bool)>,
+    widget_scroll: f32,
     /// Ends the check or update that is going on.
     stop: Arc<AtomicBool>,
     /// Kept to hear when they end.
@@ -130,6 +138,9 @@ impl GamePage {
             has_folder: false,
             listed: None,
             shown: None,
+            seen: false,
+            widget: None,
+            widget_scroll: 0.0,
             stop: Arc::default(),
             running: Vec::new(),
             placing: Vec::new(),
@@ -159,6 +170,7 @@ impl GamePage {
             PLACE => self.place_again(),
             // Only the page's words change, and only if somebody sees them.
             MINUTE if self.open => self.show(),
+            FORGET => self.show(),
             _ => {}
         }
     }
@@ -176,13 +188,19 @@ impl GamePage {
             News::Status(serial, status) => self.flow.got_status(serial, status),
             News::Progress(serial, progress) => {
                 self.flow.progress(serial, progress, now);
-                // Comes several times a second, and only the open page shows it.
-                if !self.open {
+                // Comes several times a second.
+                if !self.open && !self.seen {
                     return;
                 }
             }
-            News::Checked(serial, look) => self.flow.checked(serial, look, now),
-            News::Updated(serial, result) => self.flow.updated(serial, result, now),
+            News::Checked(serial, look) => {
+                self.flow.checked(serial, look, now);
+                self.ctx.once(self.timer_id(FORGET), KNOWN_FOR);
+            }
+            News::Updated(serial, result) => {
+                self.flow.updated(serial, result, now);
+                self.ctx.once(self.timer_id(FORGET), KNOWN_FOR);
+            }
             News::Started(serial, result) => {
                 let pid = result.as_ref().map(Running::pid).map_err(Error::clone);
                 self.running.extend(result.ok().map(|running| (serial, running)));
@@ -236,7 +254,7 @@ impl GamePage {
             PageInput::Closed => {
                 self.open = false;
                 self.ctx.cancel(self.timer_id(MINUTE));
-                self.flow.closed();
+                self.flow.closed(self.seen);
                 match &mut self.sheet {
                     Sheet::Form(form) => form.hidden(),
                     _ => self.sheet = Sheet::Main,
@@ -248,6 +266,51 @@ impl GamePage {
             PageInput::Input(input) => self.user(input),
         }
         self.carry_out();
+    }
+
+    pub fn widget_input(&mut self, input: WidgetInput) {
+        match input {
+            WidgetInput::Shown { .. } => {
+                self.seen = true;
+                self.widget = None;
+            }
+            WidgetInput::Hidden => self.seen = false,
+            WidgetInput::Input(Input::Wheel { delta, .. }) => self.widget_scroll -= delta * view::WHEEL,
+            WidgetInput::Input(Input::Click { id, button: Button::Left, .. }) => self.widget_click(id),
+            WidgetInput::Input(_) => return,
+        }
+        self.carry_out();
+    }
+
+    /// Playing and updating happen here. Everything else opens the page.
+    fn widget_click(&mut self, id: Id) {
+        let Some((widget, _)) = self.widget.clone() else { return };
+        let row = |first: Id| (id - first) as usize;
+        match id {
+            view::CHECK_AGAIN => self.flow.check(false),
+            view::CARD => {
+                if let Some(button) = widget.card.as_ref().and_then(|c| c.button) {
+                    self.press(button.press);
+                }
+            }
+            view::ADD_ACCOUNT => {
+                self.sheet = Sheet::Form(Box::new(Form::new_account()));
+                self.ctx.act(Action::Page(self.id()));
+            }
+            widget::SETUP => self.ctx.act(Action::Page(self.id())),
+            view::ACCOUNT_PLAY..view::GROUP => {
+                let Some(account) = widget.accounts.get(row(view::ACCOUNT_PLAY)) else { return };
+                self.play_account(&account.name);
+                if self.flow.doing(&account.name) == Doing::SignedOut {
+                    self.ctx.act(Action::Page(self.id()));
+                }
+            }
+            view::GROUP_PLAY..view::END => {
+                let Some(group) = widget.groups.get(row(view::GROUP_PLAY)) else { return };
+                self.play_group(&group.name);
+            }
+            _ => {}
+        }
     }
 
     fn user(&mut self, input: Input) {
@@ -286,7 +349,6 @@ impl GamePage {
     }
 
     fn click(&mut self, id: Id) {
-        let now = Instant::now();
         let row = |first: Id| (id - first) as usize;
         match id {
             view::MORE => {
@@ -302,27 +364,19 @@ impl GamePage {
                 self.sheet = Sheet::Main;
             }
             view::OPEN_FOLDER => self.open_folder(),
-            view::CARD => match self.main().and_then(|m| m.card.as_ref()?.button).map(|b| b.press) {
-                Some(Press::Cancel) => self.flow.cancel_update(),
-                Some(Press::Update) => self.flow.update(),
-                Some(Press::TryAgain) => self.flow.try_again(),
-                Some(Press::Check) => self.flow.check(false),
-                Some(Press::Dismiss) => self.flow.dismiss(),
-                None => {}
-            },
+            view::CARD => {
+                if let Some(button) = self.main().and_then(|m| m.card.as_ref()?.button) {
+                    self.press(button.press);
+                }
+            }
             view::ACCOUNT..view::ACCOUNT_PLAY => {
                 if let Some(name) = self.account_at(row(view::ACCOUNT)) {
                     self.edit_account(&name);
                 }
             }
             view::ACCOUNT_PLAY..view::GROUP => {
-                let Some(name) = self.account_at(row(view::ACCOUNT_PLAY)) else { return };
-                match self.flow.doing(&name) {
-                    Doing::Nothing => self.flow.play([name.as_str()], now),
-                    Doing::Waiting => self.flow.take_back([name.as_str()]),
-                    Doing::Playing => self.bring_to_front(&name),
-                    Doing::SignedOut => self.edit_account(&name),
-                    Doing::Starting => {}
+                if let Some(name) = self.account_at(row(view::ACCOUNT_PLAY)) {
+                    self.play_account(&name);
                 }
             }
             view::GROUP..view::GROUP_PLAY => {
@@ -331,15 +385,44 @@ impl GamePage {
                 }
             }
             view::GROUP_PLAY..view::END => {
-                let Some(group) = self.group_at(row(view::GROUP_PLAY)) else { return };
-                let accounts = group.accounts.iter().map(String::as_str);
-                if accounts.clone().any(|a| self.flow.doing(a) == Doing::Waiting) {
-                    self.flow.take_back(accounts);
-                } else {
-                    self.flow.play(accounts, now);
+                if let Some(group) = self.group_at(row(view::GROUP_PLAY)) {
+                    self.play_group(&group.name);
                 }
             }
             _ => {}
+        }
+    }
+
+    // What both the page and the widget offer.
+
+    fn press(&mut self, press: Press) {
+        match press {
+            Press::Cancel => self.flow.cancel_update(),
+            Press::Update => self.flow.update(),
+            Press::TryAgain => self.flow.try_again(),
+            Press::Check => self.flow.check(false),
+            Press::Dismiss => self.flow.dismiss(),
+        }
+    }
+
+    /// What the end of an account's row does now.
+    fn play_account(&mut self, name: &str) {
+        match self.flow.doing(name) {
+            Doing::Nothing => self.flow.play([name], Instant::now()),
+            Doing::Waiting => self.flow.take_back([name]),
+            Doing::Playing => self.bring_to_front(name),
+            Doing::SignedOut => self.edit_account(name),
+            Doing::Starting => {}
+        }
+    }
+
+    fn play_group(&mut self, name: &str) {
+        let Some(group) = self.groups().into_iter().find(|g| g.name == name) else { return };
+        let accounts = group.accounts.iter().map(String::as_str);
+        if accounts.clone().any(|a| self.flow.doing(a) == Doing::Waiting) {
+            self.flow.take_back(accounts);
+        } else {
+            self.flow.play(accounts, Instant::now());
         }
     }
 
@@ -643,6 +726,33 @@ impl GamePage {
         if self.open || self.listed.as_ref() != Some(&self.listing()) {
             self.publish();
         }
+        self.show_widget();
+    }
+
+    /// While nobody sees the widget, it only has to be there for `cc-widgets` to find.
+    fn show_widget(&mut self) {
+        if !self.seen && self.widget.is_some() {
+            return;
+        }
+        let mut view = widget::View::new(&self.flow, &self.accounts(), &self.groups(), self.words, Instant::now());
+        self.widget_scroll = self.widget_scroll.round().clamp(0.0, view.max_scroll());
+        view.scroll = self.widget_scroll;
+        let icon = match &self.rail {
+            PageIcon::Picture(icon) => Some(icon.clone()),
+            PageIcon::Glyph(_) => None,
+        };
+        if self.widget.as_ref().is_some_and(|(old, had_icon)| **old == view && *had_icon == icon.is_some()) {
+            return;
+        }
+        let view = Rc::new(view);
+        self.widget = Some((view.clone(), icon.is_some()));
+        self.ctx.show_widget(Widget {
+            id: self.id(),
+            name: self.words.game,
+            about: "play and update",
+            size: view.size(),
+            paint: Rc::new(move |c| widget::paint(&view, icon.as_ref(), c)),
+        });
     }
 
     fn listing(&self) -> Listing {
