@@ -136,4 +136,7 @@ $env:CC_CRASH = 'open'; target\release\command-center.exe; $env:CC_CRASH = $null
 Get-Content "$env:LOCALAPPDATA\command-center\soak.txt"
 ```
 
+To see what a part costs, `idle` writes one line ten seconds after the start, and `panels` measures with each panel open
+and closed again. Both then quit.
+
 Memory may rise at first but has to level off. Handles, GDI and USER objects must not grow.

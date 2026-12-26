@@ -1,6 +1,6 @@
 //! Only in builds with the `crash-test` feature. `CC_CRASH` says what to do five seconds after the start:
 //! break the program on purpose, so `tools/live-test.ps1` can check that the desktop recovers, or wear it out
-//! and write its memory use to `soak.txt` beside the log.
+//! or look at each panel once, and write its memory use to `soak.txt` beside the log.
 
 use cc_core::{Action, Ctx, Event, Module, Result};
 use std::fmt::Write;
@@ -35,6 +35,11 @@ impl Module for CrashTest {
         match event {
             Event::Timer(START) => self.start(),
             Event::Timer(STEP) if self.how == "open" => self.open_everything(),
+            Event::Timer(STEP) if self.how == "idle" => {
+                self.record("idle");
+                self.ctx.quit();
+            }
+            Event::Timer(STEP) if self.how == "panels" => self.look_at_panels(),
             Event::Timer(STEP) => self.toggle_everything(),
             _ => {}
         }
@@ -59,9 +64,40 @@ impl CrashTest {
             },
             "open" => self.ctx.timer(STEP, Duration::from_millis(120)),
             "toggle" => self.ctx.timer(STEP, Duration::from_millis(500)),
+            "idle" => self.ctx.once(STEP, Duration::from_secs(5)),
+            "panels" => self.ctx.timer(STEP, Duration::from_millis(1500)),
             // Only this module may go; everything else has to keep running.
             _ => panic!("crash test"),
         }
+    }
+
+    /// Measures before the first panel, and with each one open and closed again.
+    fn look_at_panels(&mut self) {
+        const PANELS: [(&str, Action); 6] = [
+            ("overlay", Action::Overlay),
+            ("launcher", Action::Launcher),
+            ("start", Action::Start),
+            ("notifications", Action::Notifications),
+            ("quick settings", Action::QuickSettings),
+            ("player", Action::Player),
+        ];
+        let (panel, phase) = (self.step / 3, self.step % 3);
+        if self.step == 0 {
+            self.record("idle");
+        }
+        let Some((name, action)) = PANELS.get(panel).copied() else {
+            self.ctx.cancel(STEP);
+            return self.ctx.quit();
+        };
+        match phase {
+            0 => self.ctx.act(action),
+            1 => {
+                self.record(&format!("{name} open"));
+                self.ctx.act(action);
+            }
+            _ => self.record(&format!("{name} closed")),
+        }
+        self.step += 1;
     }
 
     /// Opens and closes every panel in turn.
@@ -95,6 +131,14 @@ impl CrashTest {
         if !self.step.is_multiple_of(every) {
             return;
         }
+        self.record(&format!("{} {:>4}", self.how, self.step));
+        if self.step >= last {
+            self.ctx.cancel(STEP);
+            self.ctx.quit();
+        }
+    }
+
+    fn record(&mut self, what: &str) {
         let process = unsafe { GetCurrentProcess() };
         let mut memory = PROCESS_MEMORY_COUNTERS_EX2::default();
         let size = size_of::<PROCESS_MEMORY_COUNTERS_EX2>() as u32;
@@ -103,16 +147,8 @@ impl CrashTest {
         let _ = unsafe { GetProcessHandleCount(process, &mut handles) };
         let [gdi, user] = [GR_GDIOBJECTS, GR_USEROBJECTS].map(|kind| unsafe { GetGuiResources(process, kind) });
         let private = memory.PrivateUsage as f64 / 1_048_576.0;
-        let _ = writeln!(
-            self.report,
-            "{} {:>4}: {private:5.1} MB, {handles} handles, {gdi} GDI, {user} USER",
-            self.how, self.step
-        );
+        let _ = writeln!(self.report, "{what}: {private:5.1} MB, {handles} handles, {gdi} GDI, {user} USER");
         let _ = std::fs::write(cc_base::data_dir().join("soak.txt"), &self.report);
-        if self.step >= last {
-            self.ctx.cancel(STEP);
-            self.ctx.quit();
-        }
     }
 }
 
