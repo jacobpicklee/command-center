@@ -176,7 +176,7 @@ fn handle(key: &KBDLLHOOKSTRUCT) -> bool {
     }
     if let Some(combo) = action.fire {
         // The mask is processed before this event continues, so Windows sees it inside the Win press.
-        if !send::mask_win() {
+        if held.win && !send::mask_win() {
             // Windows would open Start as well, so leave this one to Windows entirely.
             STATE.set(State::new());
             return false;

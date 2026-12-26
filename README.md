@@ -41,7 +41,7 @@ Good to know:
   `kill` ends a program, and `lock`, `sleep` or `restart` do what they say.
 - **Dock:** right-click an app to pin it. Middle-click opens a new window. Clicking the active app minimizes it.
 - **Tray:** middle-click an icon to hide it. The chevron shows hidden ones.
-- **Volume:** scroll over it to change it, middle-click to mute.
+- **Volume:** scroll over it to change it, middle-click to mute. The volume keys show a small window of the bars' own.
 - **What is playing:** click it for the player and what is up next, middle-click to pause.
 - **Screenshots:** with Ctrl+PrtSc the screen freezes. Drag over an area, or click a window. Esc or a right click
   cancels. Click the note afterwards to see the file in its folder. Games in exclusive fullscreen can come out black;

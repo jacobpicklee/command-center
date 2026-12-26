@@ -186,6 +186,7 @@ dependencies = [
  "cc-apps",
  "cc-base",
  "cc-core",
+ "cc-shell",
  "cc-sys",
  "cc-tray",
  "windows",

@@ -35,7 +35,7 @@ installed copy is running.
 | `crates/cc-core` | Module system, windows, drawing, theme, config, menus, text field, shortcuts |
 | `crates/cc-apps`, `cc-sys`, `cc-tray`, `cc-notify`, `cc-wins`, `cc-soloist`, `cc-play` | Services without UI |
 | `crates/cc-net` | HTTPS |
-| `crates/cc-shell` | Hiding the taskbar, the guard process, the Win key |
+| `crates/cc-shell` | Hiding the taskbar, the guard process, the Win key and volume keys |
 | `crates/cc-base` | `log!`, `Image`, `Callback`, paths, `no_panic`. No UI |
 | `tools/` | Install script and crash tests |
 

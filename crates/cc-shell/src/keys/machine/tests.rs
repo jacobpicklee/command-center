@@ -4,6 +4,9 @@ use std::collections::BTreeSet;
 const A: u32 = 0x41;
 const N: u32 = 0x4E;
 const V: u32 = 0x56;
+const MUTE: u32 = 0xAD;
+const SOFTER: u32 = 0xAE;
+const LOUDER: u32 = 0xAF;
 const E: u32 = 0x45;
 const CTRL: u32 = 0xA2;
 const SHIFT: u32 = 0xA0;
@@ -143,6 +146,45 @@ fn win_a_fires_once_while_repeating() {
 }
 
 #[test]
+fn volume_keys_fire_whatever_is_held() {
+    for (key, combo) in [(MUTE, Combo::Mute), (SOFTER, Combo::VolumeDown), (LOUDER, Combo::VolumeUp)] {
+        for held in [None, Some(CTRL), Some(SHIFT), Some(LWIN), Some(E)] {
+            let mut pc = Pc::new(all());
+            held.into_iter().for_each(|k| pc.key(k, true));
+            pc.keys(&[press(key), lift(key)]);
+            held.into_iter().for_each(|k| pc.key(k, false));
+            assert_eq!((pc.fired, pc.stock), (vec![combo], vec![]), "{key:#x} with {held:?}");
+            assert!(pc.windows.is_empty());
+        }
+    }
+}
+
+#[test]
+fn holding_a_volume_key_repeats_but_mute_does_not() {
+    let pc = run(&[press(LOUDER), press(LOUDER), press(LOUDER), lift(LOUDER), press(SOFTER), lift(SOFTER)]);
+    assert_eq!(pc.fired, vec![Combo::VolumeUp, Combo::VolumeUp, Combo::VolumeUp, Combo::VolumeDown]);
+    let pc = run(&[press(MUTE), press(MUTE), press(MUTE), lift(MUTE), press(MUTE), lift(MUTE)]);
+    assert_eq!(pc.fired, vec![Combo::Mute, Combo::Mute]);
+}
+
+#[test]
+fn volume_keys_change_hands_only_between_presses() {
+    let mut pc = Pc::new(Claimed::default());
+    pc.keys(&[press(LOUDER), press(LOUDER)]);
+    pc.claimed = all();
+    pc.key(LOUDER, true);
+    assert_eq!((pc.fired.len(), pc.windows.contains(&LOUDER)), (0, true), "claimed late: Windows keeps this press");
+    pc.keys(&[lift(LOUDER), press(LOUDER)]);
+    assert_eq!(pc.fired, vec![Combo::VolumeUp]);
+    pc.claimed = Claimed::default();
+    pc.key(LOUDER, true);
+    assert_eq!((pc.fired.len(), pc.windows.len()), (1, 0), "dropped: neither gets the rest of the press");
+    pc.key(LOUDER, false);
+    pc.key(LOUDER, true);
+    assert!(pc.windows.contains(&LOUDER));
+}
+
+#[test]
 fn releasing_win_before_a_types_no_letter() {
     let mut pc = run(&[press(LWIN), press(A), lift(LWIN), press(A), press(A)]);
     assert!(!pc.windows.contains(&A), "repeats after the Win release stay swallowed");
@@ -262,13 +304,13 @@ fn nothing_ever_sticks() {
             end.key(vk, false);
         }
         assert!(end.windows.is_empty(), "stuck: {:?}", end.windows);
-        assert_eq!(end.state.eaten, [None; 3]);
+        assert_eq!(end.state.eaten, [None; 6]);
         assert!(!end.state.tap_pending());
         *count += 1;
         if steps == 0 {
             return;
         }
-        for vk in [LWIN, RWIN, A, V, E, CTRL] {
+        for vk in [LWIN, RWIN, A, LOUDER, E, CTRL] {
             let mut next = pc.clone();
             let down = !pc.fingers.contains(&vk);
             next.key(vk, down);

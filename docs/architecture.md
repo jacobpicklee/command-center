@@ -101,6 +101,12 @@ With the history turned off, Win+V goes to Windows.
 Pasting makes the entry the current one, waits until Enter is up, closes the panel, and presses Ctrl+V only once the
 program from before is in front again. If it does not come back, the entry just stays on the clipboard.
 
+## Volume keys
+
+The top bar claims them while there is an output device, changes the volume itself and shows it for a moment. Windows
+never sees the keys, so its own display stays away. Without a device or audio service, or with Bars off, they go to
+Windows as usual. Changes from elsewhere, such as a wheel on a headset, only show on the bar.
+
 ## Games
 
 A game is one file in `cc-play` that says how to sign in, which files there are and how to start it. Everything else is
@@ -146,8 +152,8 @@ The pieces behind this, all in `cc-shell`:
   MB.
 - **Crash handlers.** A panic hook and an exception filter, for getting the taskbar back a moment earlier than the
   guard could.
-- **Keys.** A low-level keyboard hook that exists only while a module claims Win, Win+N, Win+A or Win+V. All other Win
-  shortcuts reach Windows untouched. The hook runs inside every key press on the PC: no allocation, locking or file
+- **Keys.** A low-level keyboard hook that exists only while a module claims Win, Win+N, Win+A, Win+V or the volume
+  keys. All other Win shortcuts reach Windows untouched. The hook runs inside every key press on the PC: no allocation, locking or file
   access in it.
 
 The order in `main.rs` matters. Crash handlers come first, then the guard, then the modules. The guard goes last.

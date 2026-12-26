@@ -5,7 +5,7 @@ use cc_core::{Id, Image, Result, shot};
 use cc_sys::disks::Disk;
 use cc_sys::network::{self, Link};
 use cc_topbar::view::*;
-use cc_topbar::{BAR, Icon, disks};
+use cc_topbar::{BAR, Icon, disks, meter};
 use std::path::{Path, PathBuf};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 
@@ -53,6 +53,14 @@ fn main() -> Result<()> {
         ..playing(LONG_TITLE, LONG_ARTIST)
     };
     bar("crowded", None, crowded)?;
+
+    for (name, volume, muted) in
+        [("0", 0.0, false), ("3", 0.03, false), ("46", 0.46, false), ("100", 1.0, false), ("muted", 0.46, true)]
+    {
+        let view = meter::View { sign: Sign::volume(volume, muted, true), volume, muted };
+        let path = shots.dir.join(format!("topbar-meter-{name}.png"));
+        shot::png(&path, meter::WIDTH, meter::HEIGHT, None, shot::DESKTOP, |c| meter::paint(&view, c))?;
+    }
 
     // The cover is made for each scale.
     for percent in [125, 150, 200] {

@@ -15,6 +15,8 @@ mod volume;
 #[doc(hidden)]
 pub mod disks;
 #[doc(hidden)]
+pub mod meter;
+#[doc(hidden)]
 pub mod view;
 #[doc(hidden)]
 pub use icons::Icon;
@@ -28,6 +30,7 @@ use cc_core::{
     Action, Button, Ctx, Edge, Event, Id, Input, Kind, Module, Monitor, Playing, PxRect, Rect, Result, Surface,
     SurfaceId, System, Tip, log, monitors,
 };
+use cc_shell::keys::{self, Claim, Combo};
 use cc_sys::{audio, disks as drives, network};
 use cc_tray::TrayIcon;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
@@ -45,10 +48,13 @@ const RESTED: u32 = 3;
 const SETTLED: u32 = 4;
 const TRAY_READ: u32 = 5;
 const SLOW_DISKS: u32 = 6;
+const METER_GONE: u32 = 7;
 
 const ICON_SIZE: f32 = 16.0;
 
 enum Msg {
+    /// A volume key was pressed, or repeats.
+    Key(Combo),
     Audio(audio::State),
     Network(network::State),
     Tray,
@@ -66,6 +72,8 @@ struct Bar {
 }
 
 struct TopBar {
+    /// First, so it is dropped first. Only while there is a volume to change; otherwise the keys are Windows'.
+    keys: Option<Claim>,
     ctx: Ctx,
     bars: Vec<Bar>,
     /// False for a moment after loading, until the services have reported for the first time.
@@ -74,6 +82,7 @@ struct TopBar {
     playing: Option<Playing>,
     audio: Option<audio::Audio>,
     level: volume::Level,
+    meter: meter::Meter,
     network: Option<network::Network>,
     link: network::State,
     unread: bool,
@@ -98,12 +107,14 @@ pub fn load(ctx: &Ctx) -> Result<Box<dyn Module>> {
     }
     let post = ctx.poster();
     let top = TopBar {
+        keys: None,
         ctx: ctx.clone(),
         bars,
         ready: false,
         playing: None,
         audio: started("volume", audio::Audio::start(post.callback(Msg::Audio))),
         level: Default::default(),
+        meter: Default::default(),
         network: started("network", network::Network::start(post.callback(Msg::Network))),
         link: Default::default(),
         unread: false,
@@ -191,7 +202,12 @@ impl Module for TopBar {
 impl TopBar {
     fn message(&mut self, message: Msg) {
         match message {
-            Msg::Audio(state) => self.level.report(state),
+            Msg::Audio(state) => {
+                self.level.report(state);
+                self.claim_keys();
+                self.meter.update(self.level.meter());
+            }
+            Msg::Key(key) => self.volume_key(key),
             Msg::Network(state) => self.link = state,
             Msg::Tray => {
                 if !self.tray_waiting {
@@ -215,6 +231,7 @@ impl TopBar {
             MINUTE => self.next_minute(),
             RESTED => self.rested(),
             SETTLED => self.level.settle(),
+            METER_GONE => self.meter.close(),
             TRAY_READ => {
                 self.tray_waiting = false;
                 self.tray_icons = self.tray.as_ref().map(|t| t.icons()).unwrap_or_default();
@@ -386,6 +403,32 @@ impl TopBar {
             audio.set_muted(muted);
             self.ctx.once(SETTLED, Duration::from_millis(900));
         }
+    }
+
+    /// Takes the volume keys while there is a device, and gives them back when there is none.
+    fn claim_keys(&mut self) {
+        if !self.level.has_device() {
+            self.keys = None;
+            self.meter.close();
+        } else if self.keys.is_none() {
+            let on = self.ctx.poster().callback(Msg::Key);
+            let claim = keys::claim(&[Combo::Mute, Combo::VolumeDown, Combo::VolumeUp], on);
+            self.keys = claim.inspect_err(|e| log!("the volume keys stay with Windows: {e}")).ok();
+        }
+    }
+
+    fn volume_key(&mut self, key: Combo) {
+        if !self.level.has_device() {
+            return keys::send_native(key);
+        }
+        match key {
+            Combo::VolumeUp => self.wheel(1.0),
+            Combo::VolumeDown => self.wheel(-1.0),
+            Combo::Mute => self.mute(),
+            _ => return,
+        }
+        self.meter.show(&self.ctx, self.level.meter());
+        self.ctx.once(METER_GONE, Duration::from_millis(1_500));
     }
 
     // The popup with the drives.

@@ -10,6 +10,7 @@ workspace = true
 [dependencies]
 cc-base.workspace = true
 cc-core.workspace = true
+cc-shell.workspace = true
 cc-sys.workspace = true
 cc-tray.workspace = true
 windows = { workspace = true, features = [

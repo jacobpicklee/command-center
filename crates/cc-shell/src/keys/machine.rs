@@ -35,13 +35,13 @@ pub struct Event {
 pub struct State {
     /// The Win key that went down with nothing since.
     tap: Option<u32>,
-    /// When A, N and V were last swallowed, while they are held.
-    eaten: [Option<u32>; 3],
+    /// When A, N, V and the volume keys were last swallowed, while they are held.
+    eaten: [Option<u32>; 6],
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Action {
-    /// Report this combo, after sending a harmless key so that Windows does not see a lone Win press.
+    /// Report this combo. If Win is held, send a harmless key first, so that Windows does not see a lone Win press.
     pub fire: Option<Combo>,
     /// Keep this event from Windows.
     pub swallow: bool,
@@ -63,7 +63,7 @@ impl Claimed {
 
 impl State {
     pub const fn new() -> State {
-        State { tap: None, eaten: [None; 3] }
+        State { tap: None, eaten: [None; 6] }
     }
 
     /// A Win tap may be under way, so mouse buttons matter.
@@ -99,6 +99,9 @@ impl State {
             0x41 => (Combo::WinA, &mut self.eaten[0]),
             0x4E => (Combo::WinN, &mut self.eaten[1]),
             0x56 => (Combo::WinV, &mut self.eaten[2]),
+            0xAD => (Combo::Mute, &mut self.eaten[3]),
+            0xAE => (Combo::VolumeDown, &mut self.eaten[4]),
+            0xAF => (Combo::VolumeUp, &mut self.eaten[5]),
             _ => return Action::default(),
         };
         let was_eaten = eaten.take();
@@ -107,9 +110,11 @@ impl State {
         }
         if was_eaten.is_some_and(|t| e.time.wrapping_sub(t) < REPEAT_MS) {
             *eaten = Some(e.time);
-            return Action { fire: None, swallow: true };
+            let again = matches!(combo, Combo::VolumeDown | Combo::VolumeUp) && claimed.has(combo);
+            return Action { fire: again.then_some(combo), swallow: true };
         }
-        if claimed.has(combo) && e.held.win && !e.held.other && !e.held.same {
+        let volume = matches!(combo, Combo::Mute | Combo::VolumeDown | Combo::VolumeUp);
+        if claimed.has(combo) && !e.held.same && (volume || e.held.win && !e.held.other) {
             *eaten = Some(e.time);
             return Action { fire: Some(combo), swallow: true };
         }

@@ -1,6 +1,7 @@
 //! The volume as shown. Turning the wheel shows the new value at once; what the audio service reports back
 //! meanwhile is older than that and waits until the wheel has stopped.
 
+use crate::meter;
 use crate::view::{Sign, Volume};
 use cc_sys::audio::State;
 
@@ -31,6 +32,15 @@ impl Level {
 
     fn device(&self) -> Option<&str> {
         self.reported.devices.iter().find(|d| d.default).map(|d| d.name.as_str())
+    }
+
+    pub fn has_device(&self) -> bool {
+        self.device().is_some()
+    }
+
+    pub fn meter(&self) -> meter::View {
+        let (volume, muted) = self.now();
+        meter::View { sign: Sign::volume(volume, muted, self.has_device()), volume, muted }
     }
 
     /// Returns the volume and mute to set, or `None` without a device.
@@ -96,6 +106,7 @@ mod tests {
         l.wheel(1.0);
         l.report(state(0.42, false));
         assert_eq!(l.view().percent, Some(44));
+        assert!((l.meter().volume - 0.44).abs() < 0.001, "the meter shows the same");
         let (volume, _) = l.wheel(1.0).unwrap();
         assert!((volume - 0.46).abs() < 0.001);
         l.report(state(0.46, false));

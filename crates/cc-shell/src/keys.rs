@@ -1,4 +1,4 @@
-//! Takes the Win key, Win+A, Win+N and Win+V from Windows while a [`Claim`] exists.
+//! Takes the Win key, Win+A, Win+N, Win+V and the volume keys from Windows while a [`Claim`] exists.
 //!
 //! Windows keeps its own behaviour while an admin window is in front, because it hides those key
 //! presses from us, and whenever our hook is gone.
@@ -22,10 +22,15 @@ pub enum Combo {
     WinA,
     WinN,
     WinV,
+    /// The volume keys on their own, whatever else is held. The two that change it repeat.
+    Mute,
+    VolumeDown,
+    VolumeUp,
 }
 
 impl Combo {
-    const ALL: [Combo; 4] = [Combo::WinTap, Combo::WinA, Combo::WinN, Combo::WinV];
+    const ALL: [Combo; 7] =
+        [Combo::WinTap, Combo::WinA, Combo::WinN, Combo::WinV, Combo::Mute, Combo::VolumeDown, Combo::VolumeUp];
 
     fn from_index(i: usize) -> Option<Combo> {
         Combo::ALL.get(i).copied()

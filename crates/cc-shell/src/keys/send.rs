@@ -3,7 +3,7 @@
 use super::Combo;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, SendInput,
-    VIRTUAL_KEY, VK_A, VK_CONTROL, VK_LWIN, VK_N, VK_RWIN, VK_V,
+    VIRTUAL_KEY, VK_A, VK_CONTROL, VK_LWIN, VK_N, VK_RWIN, VK_V, VK_VOLUME_DOWN, VK_VOLUME_MUTE, VK_VOLUME_UP,
 };
 
 pub const MARK: usize = 0x6363_4B59;
@@ -43,6 +43,9 @@ fn native_keys(combo: Combo, win_held: bool) -> &'static [Key] {
     const N: &[Key] = &[(VK_LWIN, true), (VK_N, true), (VK_N, false), (VK_LWIN, false)];
     const V: &[Key] = &[(VK_LWIN, true), (VK_V, true), (VK_V, false), (VK_LWIN, false)];
     match combo {
+        Combo::Mute => &[(VK_VOLUME_MUTE, true), (VK_VOLUME_MUTE, false)],
+        Combo::VolumeDown => &[(VK_VOLUME_DOWN, true), (VK_VOLUME_DOWN, false)],
+        Combo::VolumeUp => &[(VK_VOLUME_UP, true), (VK_VOLUME_UP, false)],
         Combo::WinTap => &[(VK_LWIN, true), (VK_LWIN, false)],
         Combo::WinA if win_held => &A[1..3],
         Combo::WinN if win_held => &N[1..3],
@@ -69,7 +72,7 @@ fn send(keys: &[Key]) -> bool {
 
 fn keyboard(key: VIRTUAL_KEY, down: bool) -> INPUT {
     let mut flags = if down { Default::default() } else { KEYEVENTF_KEYUP };
-    if matches!(key, VK_LWIN | VK_RWIN) {
+    if matches!(key, VK_LWIN | VK_RWIN | VK_VOLUME_MUTE | VK_VOLUME_DOWN | VK_VOLUME_UP) {
         flags |= KEYEVENTF_EXTENDEDKEY;
     }
     let ki = KEYBDINPUT { wVk: key, dwFlags: flags, dwExtraInfo: MARK, ..Default::default() };
