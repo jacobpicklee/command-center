@@ -13,8 +13,11 @@ whenever it is closed or something breaks.
 | Win | Start menu |
 | Win+N | Notifications and calendar |
 | Win+A | Volume, output device, Bluetooth, do not disturb |
+| PrtSc | Takes a screenshot of every monitor |
+| Ctrl+PrtSc | Takes one of an area or a window that you pick |
+| Alt+PrtSc | Takes one of the active window |
 
-Both Ctrl shortcuts can be changed in the overlay.
+The first two can be changed in the overlay.
 
 ## Modules
 
@@ -28,6 +31,7 @@ Each one loads and unloads on its own from the overlay. With a module off, Windo
 | **Center** | Notifications with a calendar, and quick settings |
 | **Music** | Plays Spotify on this PC, with a small player and the queue. Also shows what other programs play |
 | **Games** | Updates and starts games, with one account or several at once |
+| **Screenshots** | Copies pictures of the screen and saves them in your Screenshots folder |
 
 Good to know:
 
@@ -37,6 +41,9 @@ Good to know:
 - **Tray:** middle-click an icon to hide it. The chevron shows hidden ones.
 - **Volume:** scroll over it to change it, middle-click to mute.
 - **What is playing:** click it for the player and what is up next, middle-click to pause.
+- **Screenshots:** with Ctrl+PrtSc the screen freezes. Drag over an area, or click a window. Esc or a right click
+  cancels. Click the note afterwards to see the file in its folder. Games in exclusive fullscreen can come out black;
+  borderless works.
 
 ### Spotify
 

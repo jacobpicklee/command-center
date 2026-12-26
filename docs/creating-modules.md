@@ -292,7 +292,7 @@ pub struct Modules {
 }
 
 // In Default: whether it is on for somebody who has never chosen.
-Modules { bars: true, launcher: true, start: true, center: true, music: true, games: true, space: true }
+Modules { bars: true, launcher: true, start: true, center: true, music: true, games: true, screenshots: true, space: true }
 
 // In get:
 "space" => self.space,
@@ -339,7 +339,8 @@ shows them as pages.
 | `Event::Page(id, input)` | One of your pages in the overlay was opened, closed or used |
 
 Inputs are `Hover`, `Down`, `Click`, `Drag`, `Wheel`, `Key`, `Char` and `Blur`. Positions are logical pixels from the
-top left of the surface.
+top left of the surface. After `surface.follow_pointer()` there are also `Move` and `Up`, for dragging over the whole
+surface, and no `Hover`, `Click` or `Drag`.
 
 ### Ctx
 
@@ -359,6 +360,9 @@ top left of the surface.
 
 `Kind::Bar` never takes the keyboard. `bar.reserve(Edge::Top)` keeps other windows out of its space and puts it behind
 fullscreen programs; without that, it stays on top of everything.
+
+`draw(|c| ..)` paints everything. `draw_pixels(changed, |bytes| ..)` hands you the window's memory instead, for a
+picture that is ready.
 
 `Kind::Panel` takes the keyboard when it is first drawn, and gets `Input::Blur` when the user clicks elsewhere. Close
 it by dropping the `Surface`. Windows then gives the keyboard back to the program that had it.

@@ -1,11 +1,14 @@
 //! Starting an app, the way Explorer would.
 
+use std::path::Path;
+
 use windows::Win32::Foundation::ERROR_CANCELLED;
 use windows::Win32::UI::Shell::{
-    ILFree, SEE_MASK_INVOKEIDLIST, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, SHGetIDListFromObject, ShellExecuteExW,
+    ILFree, SEE_MASK_INVOKEIDLIST, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, SHGetIDListFromObject,
+    SHOpenFolderAndSelectItems, SHParseDisplayName, ShellExecuteExW,
 };
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-use windows::core::{Error, PCWSTR, Result, w};
+use windows::core::{Error, HSTRING, PCWSTR, Result, w};
 
 use crate::App;
 use crate::com::{Com, item_for_app};
@@ -14,19 +17,35 @@ use crate::com::{Com, item_for_app};
 /// work happens on its own thread and its failures go to the log. `admin` asks to run elevated.
 pub fn launch(app: &App, admin: bool) -> Result<()> {
     let app = app.clone();
-    std::thread::Builder::new()
-        .name("cc-launch".into())
-        .spawn(move || {
-            cc_base::no_panic((), || match run(&app, admin) {
-                // Saying no to the UAC prompt is an answer, not an error.
-                Err(e) if e.code() != ERROR_CANCELLED.to_hresult() => {
-                    cc_base::log!("starting {}: {e}", app.name)
-                }
-                _ => {}
-            })
-        })
-        .map(drop)
-        .map_err(|_| Error::from_thread())
+    on_thread(format!("starting {}", app.name), move || run(&app, admin))
+}
+
+/// Opens the folder a file or folder is in, with that one selected. Returns at once, like `launch`.
+pub fn show_in_folder(path: &Path) {
+    let (what, path) = (format!("showing {}", path.display()), HSTRING::from(path));
+    let started = on_thread(what, move || {
+        let _com = Com::init();
+        let mut item = std::ptr::null_mut();
+        unsafe {
+            SHParseDisplayName(&path, None, &mut item, 0, None)?;
+            let shown = SHOpenFolderAndSelectItems(item, None, 0);
+            ILFree(Some(item));
+            shown
+        }
+    });
+    if let Err(e) = started {
+        cc_base::log!("no thread to show a file with: {e}");
+    }
+}
+
+fn on_thread(what: String, job: impl FnOnce() -> Result<()> + Send + 'static) -> Result<()> {
+    let job = move || match job() {
+        // Saying no to the UAC prompt is an answer, not an error.
+        Err(e) if e.code() != ERROR_CANCELLED.to_hresult() => cc_base::log!("{what}: {e}"),
+        _ => {}
+    };
+    let spawned = std::thread::Builder::new().name("cc-launch".into()).spawn(|| cc_base::no_panic((), job));
+    spawned.map(drop).map_err(|_| Error::from_thread())
 }
 
 fn run(app: &App, admin: bool) -> Result<()> {

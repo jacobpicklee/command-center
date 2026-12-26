@@ -65,6 +65,13 @@ static MODULES: &[ModuleDef] = &[
         listed: true,
         parts: &[Part { name: "games", load: cc_games::load }],
     },
+    ModuleDef {
+        id: "screenshots",
+        name: "Screenshots",
+        about: "PrtSc, with Ctrl for an area",
+        listed: true,
+        parts: &[Part { name: "screenshots", load: cc_screenshots::load }],
+    },
     #[cfg(feature = "crash-test")]
     ModuleDef {
         id: "crash-test",
@@ -119,7 +126,12 @@ fn stock_windows(action: Action) {
         Action::Start => keys::send_native(keys::Combo::WinTap),
         Action::Notifications => keys::send_native(keys::Combo::WinN),
         Action::QuickSettings => keys::send_native(keys::Combo::WinA),
-        Action::Overlay | Action::Launcher | Action::Player | Action::PlayPause | Action::Page(_) => {}
+        Action::Overlay
+        | Action::Launcher
+        | Action::Player
+        | Action::PlayPause
+        | Action::Capture(_)
+        | Action::Page(_) => {}
     }
 }
 

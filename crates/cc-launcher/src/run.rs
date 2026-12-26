@@ -7,9 +7,7 @@ use windows::Win32::System::Threading::{
     CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_CONSOLE, CreateProcessW, PROCESS_CREATION_FLAGS, PROCESS_INFORMATION,
     STARTUPINFOW,
 };
-use windows::Win32::UI::Shell::{
-    ILFree, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, SHOpenFolderAndSelectItems, SHParseDisplayName, ShellExecuteExW,
-};
+use windows::Win32::UI::Shell::{SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW};
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{HSTRING, PCWSTR, PWSTR, Result, w};
 
@@ -51,19 +49,6 @@ fn shell_open(file: &str, parameters: &str, admin: bool) -> Result<()> {
 pub fn open(target: &str) {
     let target = target.to_string();
     on_thread(format!("opening {target}"), move || shell_open(&target, "", false));
-}
-
-/// Opens the folder a file is in, with the file selected.
-pub fn show_in_folder(path: &str) {
-    let what = format!("showing {path}");
-    let path = HSTRING::from(path);
-    on_thread(what, move || unsafe {
-        let mut item = std::ptr::null_mut();
-        SHParseDisplayName(&path, None, &mut item, 0, None)?;
-        let shown = SHOpenFolderAndSelectItems(item, None, 0);
-        ILFree(Some(item));
-        shown
-    });
 }
 
 fn cmd_exe() -> PathBuf {

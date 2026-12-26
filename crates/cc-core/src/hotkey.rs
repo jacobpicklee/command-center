@@ -22,6 +22,7 @@ const NAMED: &[(&str, u16)] = &[
     ("Enter", 0x0D),
     ("Esc", 0x1B),
     ("Backspace", 0x08),
+    ("PrtSc", 0x2C),
     ("Insert", 0x2D),
     ("Delete", 0x2E),
     ("Home", 0x24),
@@ -125,7 +126,7 @@ mod tests {
 
     #[test]
     fn round_trips() {
-        for s in ["Ctrl+`", "Ctrl+Tab", "Alt+Shift+F12", "Win+Ctrl+A", "Ctrl+7"] {
+        for s in ["Ctrl+`", "Ctrl+Tab", "Alt+Shift+F12", "Win+Ctrl+A", "Ctrl+7", "PrtSc", "Alt+PrtSc"] {
             assert_eq!(s.parse::<Hotkey>().unwrap().to_string(), s);
         }
         assert!("Ctrl+".parse::<Hotkey>().is_err());

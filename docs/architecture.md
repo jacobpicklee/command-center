@@ -4,7 +4,8 @@
 
 ```
 command-center                 the exe: module list, overlay, arguments
-  ├─ cc-topbar  cc-dock  cc-launcher  cc-start  cc-center  cc-music  cc-games     modules: UI
+  ├─ cc-topbar  cc-dock  cc-launcher  cc-start  cc-center  cc-music  cc-games
+  │  cc-screenshots           modules: UI
   │    └─ cc-core              module system, windows, drawing, config
   ├─ cc-shell                  taskbar, guard process, Win key
   └─ cc-apps  cc-sys  cc-tray  cc-notify  cc-wins  cc-soloist  cc-play            services: no UI
@@ -67,6 +68,9 @@ Nothing is drawn unless a module calls `surface.draw(..)`, and that paints every
 surface are logical pixels (`Rect`), so a paint function does not care about scaling. Places on the desktop are
 physical pixels (`PxRect`).
 
+`surface.draw_pixels(..)` is for the rare window that shows a ready picture. It hands out the window's own memory and
+sends only the part that changed to the screen, so that the frozen screen can keep up with the pointer.
+
 ## Music
 
 Spotify plays through Soloist, a program of Spotify's own without a window. `cc-soloist` starts it, or joins one that
@@ -78,6 +82,15 @@ polled.
 - The API key goes to Soloist's standard input and nowhere else. Soloist keeps it and the login.
 - `cc-music` shows Spotify whenever it plays. While it does not, any other program that Windows knows to be playing is
   shown, such as a browser.
+
+## Screenshots
+
+`BitBlt` copies the screen on a worker. Capturing through Windows.Graphics.Capture would need a GPU device. The price is
+that a game in exclusive fullscreen, which goes past the desktop, can come out black.
+
+For picking an area, each monitor gets a window with its own frozen picture, so every scale stays exact. All of it is
+about 60 MB on three monitors, and is freed before the result is encoded. The PNG and the clipboard's copy are written
+on a worker too, a few rows at a time.
 
 ## Games
 

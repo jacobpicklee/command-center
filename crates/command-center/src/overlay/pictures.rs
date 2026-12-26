@@ -1,5 +1,6 @@
 //! Writes pictures to look at, into `target\shots`. The assertions catch areas that overlap or fall off.
 
+use super::modules::{FAILED, HEIGHT};
 use super::nav::Tab;
 use super::rail;
 use super::settings::most_scroll;
@@ -43,6 +44,7 @@ fn view(tab: Tab, pages: Vec<Entry>) -> View {
             module("center", "Center", "notifications, quick settings"),
             module("music", "Music", "Spotify on the top bar"),
             module("games", "Games", "play and update games"),
+            module("screenshots", "Screenshots", "PrtSc, with Ctrl for an area"),
         ],
         overlay_key: "Ctrl+`".into(),
         launcher_key: "Ctrl+Tab".into(),
@@ -147,9 +149,10 @@ fn modules_picture() {
         m.state = State::Failed("it did not work".into());
     }
     let hits = draw("modules-all-failed", &v, None);
-    let last = hits.iter().rfind(|(id, _)| *id == MODULE + 5).unwrap().1;
-    let first_of_last = hits.iter().find(|(id, _)| *id == MODULE + 5).unwrap().1;
-    assert!(first_of_last.h == ROW + 16.0 && last.bottom() <= Page::AREA.bottom(), "{first_of_last:?}");
+    let last_id = MODULE + v.modules.len() as Id - 1;
+    let last = hits.iter().rfind(|(id, _)| *id == last_id).unwrap().1;
+    let first_of_last = hits.iter().find(|(id, _)| *id == last_id).unwrap().1;
+    assert!(first_of_last.h == HEIGHT + FAILED && last.bottom() <= Page::AREA.bottom(), "{first_of_last:?}");
 }
 
 #[test]
@@ -160,7 +163,9 @@ fn settings_pictures() {
     has(&hits, &[OVERLAY_KEY, LAUNCHER_KEY, AUTOSTART, HIDDEN]);
 
     v.sub = Sub::Recording(LAUNCHER_KEY);
-    v.errors = vec!["Ctrl+` is used by another program".into(), "Ctrl+Tab is used by another program".into()];
+    v.errors = ["Ctrl+`", "Ctrl+Tab", "PrtSc", "Ctrl+PrtSc", "Alt+PrtSc"]
+        .map(|key| format!("{key} is used by another program"))
+        .into();
     v.autostart = false;
     has(&draw("recording", &v, None), &[OVERLAY_KEY, LAUNCHER_KEY, AUTOSTART, HIDDEN]);
 }

@@ -25,8 +25,8 @@ pub mod theme;
 mod tip;
 mod widgets;
 
-pub use app::{Action, App, Ctx, Event, Module, ModuleDef, ModuleInfo, Part, Playing, Poster, State, System};
-pub use canvas::{Bitmap, Canvas, Style, Weight, measure, paragraph_height};
+pub use app::{Action, App, Capture, Ctx, Event, Module, ModuleDef, ModuleInfo, Part, Playing, Poster, State, System};
+pub use canvas::{Bitmap, Canvas, Dib, Style, Weight, measure, paragraph_height};
 pub use cc_base::{Callback, Image, log};
 pub use config::{Config, GameAccount, GameGroup, Games, Hotkeys, Modules, Music};
 pub use field::{TextField, copy_text};

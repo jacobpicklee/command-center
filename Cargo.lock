@@ -121,6 +121,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "cc-screenshots"
+version = "0.1.0"
+dependencies = [
+ "cc-apps",
+ "cc-base",
+ "cc-core",
+ "windows",
+]
+
+[[package]]
 name = "cc-shell"
 version = "0.1.0"
 dependencies = [
@@ -204,6 +214,7 @@ dependencies = [
  "cc-games",
  "cc-launcher",
  "cc-music",
+ "cc-screenshots",
  "cc-shell",
  "cc-start",
  "cc-topbar",

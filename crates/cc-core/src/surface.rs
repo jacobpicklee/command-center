@@ -9,7 +9,7 @@ use cc_base::{log, no_panic};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::{Once, OnceLock};
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     AC_SRC_ALPHA, AC_SRC_OVER, BLENDFUNCTION, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
 };
@@ -95,6 +95,8 @@ struct Shared {
     /// How far Explorer pushes us away from the edge although nothing is there.
     ignored: Cell<i32>,
     lowered: Cell<bool>,
+    /// See `Surface::follow_pointer`.
+    follows: Cell<bool>,
 }
 
 impl Surface {
@@ -115,6 +117,7 @@ impl Surface {
             moved_to: Cell::new(None),
             ignored: Cell::new(0),
             lowered: Cell::new(false),
+            follows: Cell::new(false),
         });
         let mut style = WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST;
         if kind == Kind::Bar {
@@ -184,13 +187,7 @@ impl Surface {
     }
 
     fn try_draw(&mut self, paint: impl FnOnce(&Canvas)) -> Result<()> {
-        if let Some(y) = self.state.moved_to.take() {
-            self.rect.y = y;
-        }
-        if self.dib.as_ref().is_none_or(|d| d.w != self.rect.w || d.h != self.rect.h) {
-            self.dib = None;
-            self.dib = Some(Dib::new(self.rect.w, self.rect.h)?);
-        }
+        self.fit_dib()?;
         let Some(dib) = &self.dib else { return Ok(()) };
         let pressed = self.state.pressed.get().map(|p| p.0);
         let hits = Gfx::get()?.paint(dib, self.scale(), self.state.hover.get(), pressed, paint)?;
@@ -199,6 +196,39 @@ impl Surface {
             // What is under the pointer may have moved, as in a scrolled list.
             self.state.set_hover(self.state.area_at(x, y));
         }
+        self.present(None)
+    }
+
+    /// For pictures of a whole screen: `paint` changes the pixels itself, and only those inside `changed`, which is
+    /// in physical pixels from the top left. They are BGRA with premultiplied alpha, row by row from the top.
+    pub fn draw_pixels(&mut self, changed: PxRect, paint: impl FnOnce(&mut [u8])) {
+        let done = self.fit_dib().and_then(|()| {
+            if let Some(dib) = &mut self.dib {
+                paint(dib.bytes_mut());
+            }
+            self.present(Some(changed))
+        });
+        if let Err(e) = done {
+            log!("draw failed: {e}");
+        }
+    }
+
+    /// The picture has the size of the window from here on.
+    fn fit_dib(&mut self) -> Result<()> {
+        if let Some(y) = self.state.moved_to.take() {
+            self.rect.y = y;
+        }
+        if self.dib.as_ref().is_none_or(|d| d.w != self.rect.w || d.h != self.rect.h) {
+            self.dib = None;
+            self.dib = Some(Dib::new(self.rect.w, self.rect.h)?);
+        }
+        Ok(())
+    }
+
+    /// Puts the picture on the screen, or only the part that changed.
+    fn present(&mut self, changed: Option<PxRect>) -> Result<()> {
+        let Some(dib) = &self.dib else { return Ok(()) };
+        let changed = changed.map(RECT::from);
         let blend = BLENDFUNCTION {
             BlendOp: AC_SRC_OVER as u8,
             SourceConstantAlpha: 255,
@@ -208,19 +238,18 @@ impl Surface {
         let at = POINT { x: self.rect.x, y: self.rect.y };
         let size = SIZE { cx: self.rect.w, cy: self.rect.h };
         let from = POINT::default();
-        unsafe {
-            UpdateLayeredWindow(
-                self.hwnd,
-                None,
-                Some(&at),
-                Some(&size),
-                Some(dib.dc),
-                Some(&from),
-                COLORREF(0),
-                Some(&blend),
-                ULW_ALPHA,
-            )?;
-        }
+        let info = UPDATELAYEREDWINDOWINFO {
+            cbSize: size_of::<UPDATELAYEREDWINDOWINFO>() as u32,
+            pptDst: &at,
+            psize: &size,
+            hdcSrc: dib.dc,
+            pptSrc: &from,
+            pblend: &blend,
+            dwFlags: ULW_ALPHA,
+            prcDirty: changed.as_ref().map_or(std::ptr::null(), |r| r),
+            ..Default::default()
+        };
+        unsafe { UpdateLayeredWindowIndirect(self.hwnd, &info) }.ok()?;
         if !self.shown {
             self.shown = true;
             let _ = unsafe { ShowWindow(self.hwnd, SW_SHOWNOACTIVATE) };
@@ -240,6 +269,12 @@ impl Surface {
         self.state.hover.set(None);
         self.state.pointer.set(None);
         self.state.pressed.set(None);
+    }
+
+    /// Reports every move of the pointer and every release, from the whole surface, and shows a cross as pointer.
+    /// Such a surface gets no `Hover`, `Click` or `Drag`.
+    pub fn follow_pointer(&mut self) {
+        self.state.follows.set(true);
     }
 
     /// Takes the keyboard.
@@ -357,6 +392,9 @@ impl Shared {
     }
 
     fn message(&self, hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> {
+        if self.follows.get() && self.follow(hwnd, msg, lp) {
+            return Some(LRESULT(0));
+        }
         match msg {
             WM_MOUSEMOVE => {
                 if !self.tracking.replace(true) {
@@ -442,6 +480,33 @@ impl Shared {
             _ => return None,
         }
         Some(LRESULT(0))
+    }
+
+    /// The pointer on a surface that follows it. True if that was all.
+    fn follow(&self, hwnd: HWND, msg: u32, lp: LPARAM) -> bool {
+        let (x, y) = self.at(lp);
+        let button = match msg {
+            WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_LBUTTONUP => Button::Left,
+            WM_RBUTTONDOWN | WM_RBUTTONDBLCLK | WM_RBUTTONUP => Button::Right,
+            WM_MBUTTONDOWN | WM_MBUTTONDBLCLK | WM_MBUTTONUP => Button::Middle,
+            WM_MOUSEMOVE => {
+                self.push(Input::Move { x, y });
+                return true;
+            }
+            WM_SETCURSOR => {
+                unsafe { SetCursor(LoadCursorW(None, IDC_CROSS).ok()) };
+                return true;
+            }
+            _ => return false,
+        };
+        if matches!(msg, WM_LBUTTONUP | WM_RBUTTONUP | WM_MBUTTONUP) {
+            let _ = unsafe { ReleaseCapture() };
+            self.push(Input::Up { button, x, y });
+        } else {
+            unsafe { SetCapture(hwnd) };
+            self.push(Input::Down { id: None, button, x, y });
+        }
+        true
     }
 
     fn down(&self, hwnd: HWND, button: Button, lp: LPARAM, double: bool) {

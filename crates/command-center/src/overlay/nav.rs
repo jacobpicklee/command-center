@@ -88,7 +88,8 @@ fn exists(tab: Tab, pages: &Pages) -> bool {
 pub fn for_page(input: &Input) -> bool {
     let ours = |id: Id| id >= Page::OVERLAY_IDS;
     match *input {
-        Input::Hover(_) => false,
+        // The overlay does not follow the pointer.
+        Input::Hover(_) | Input::Move { .. } | Input::Up { .. } => false,
         Input::Down { id, .. } | Input::Wheel { id, .. } => !id.is_some_and(ours),
         Input::Click { id, .. } | Input::Drag { id, .. } => !ours(id),
         Input::Key { .. } | Input::Char(_) | Input::Blur => true,

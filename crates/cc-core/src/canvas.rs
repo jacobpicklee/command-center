@@ -15,7 +15,7 @@ use windows::Win32::Graphics::DirectWrite::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject,
-    HBITMAP, HDC, HGDIOBJ, SelectObject,
+    GdiFlush, HBITMAP, HDC, HGDIOBJ, SelectObject,
 };
 use windows::core::{HSTRING, Result, w};
 use windows_numerics::Vector2;
@@ -434,18 +434,21 @@ fn rounded(r: Rect, radius: f32) -> D2D1_ROUNDED_RECT {
     D2D1_ROUNDED_RECT { rect: r.d2d(), radiusX: radius, radiusY: radius }
 }
 
-/// A 32-bit memory bitmap with a device context, which Direct2D draws into.
-pub(crate) struct Dib {
+/// A 32-bit memory bitmap with a device context, which Direct2D and GDI draw into. Starts out black and see-through.
+pub struct Dib {
     pub dc: HDC,
     pub w: i32,
     pub h: i32,
-    pub bits: *mut u8,
+    bits: *mut u8,
     bitmap: HBITMAP,
     before: HGDIOBJ,
 }
 
+// The device context is used by one thread at a time, as nothing here is shared.
+unsafe impl Send for Dib {}
+
 impl Dib {
-    pub(crate) fn new(w: i32, h: i32) -> Result<Dib> {
+    pub fn new(w: i32, h: i32) -> Result<Dib> {
         let (w, h) = (w.max(1), h.max(1));
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
@@ -473,6 +476,24 @@ impl Dib {
                 }
             }
         }
+    }
+}
+
+impl Dib {
+    fn len(&self) -> usize {
+        self.w as usize * self.h as usize * 4
+    }
+
+    /// BGRA, row by row from the top.
+    pub fn bytes(&self) -> &[u8] {
+        // GDI may still have work on this thread that has not reached the pixels.
+        let _ = unsafe { GdiFlush() };
+        unsafe { std::slice::from_raw_parts(self.bits, self.len()) }
+    }
+
+    pub fn bytes_mut(&mut self) -> &mut [u8] {
+        let _ = unsafe { GdiFlush() };
+        unsafe { std::slice::from_raw_parts_mut(self.bits, self.len()) }
     }
 }
 

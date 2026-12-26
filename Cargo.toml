@@ -32,6 +32,7 @@ cc-start = { path = "crates/cc-start" }
 cc-center = { path = "crates/cc-center" }
 cc-music = { path = "crates/cc-music" }
 cc-games = { path = "crates/cc-games" }
+cc-screenshots = { path = "crates/cc-screenshots" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "allow"

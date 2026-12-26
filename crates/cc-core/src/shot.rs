@@ -24,9 +24,7 @@ pub fn render(
 ) -> Result<(Image, Vec<(Id, Rect)>)> {
     let dib = Dib::new((w * scale).ceil() as i32, (h * scale).ceil() as i32)?;
     let hits = Gfx::get()?.paint(&dib, scale, hover, None, paint)?;
-    let len = (dib.w * dib.h * 4) as usize;
-    let bgra = unsafe { std::slice::from_raw_parts(dib.bits, len) }.to_vec();
-    Ok((Image { w: dib.w as u32, h: dib.h as u32, bgra }, hits))
+    Ok((Image { w: dib.w as u32, h: dib.h as u32, bgra: dib.bytes().to_vec() }, hits))
 }
 
 /// Renders over `behind` and writes a PNG. COM must be initialised on this thread.

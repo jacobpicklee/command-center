@@ -36,6 +36,7 @@ pub struct Modules {
     pub center: bool,
     pub music: bool,
     pub games: bool,
+    pub screenshots: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -87,7 +88,7 @@ impl Default for Music {
 
 impl Default for Modules {
     fn default() -> Modules {
-        Modules { bars: true, launcher: true, start: true, center: true, music: true, games: true }
+        Modules { bars: true, launcher: true, start: true, center: true, music: true, games: true, screenshots: true }
     }
 }
 
@@ -100,6 +101,7 @@ impl Modules {
             "center" => self.center,
             "music" => self.music,
             "games" => self.games,
+            "screenshots" => self.screenshots,
             _ => true,
         }
     }
@@ -111,6 +113,7 @@ impl Modules {
             "center" => self.center = on,
             "music" => self.music = on,
             "games" => self.games = on,
+            "screenshots" => self.screenshots = on,
             _ => {}
         }
     }

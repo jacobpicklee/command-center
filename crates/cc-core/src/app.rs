@@ -1,7 +1,7 @@
 //! The module system and main loop.
 
 use crate::queue::{self, Owner, Queued};
-use crate::{Canvas, Config, Input, Kind, Monitor, Page, PageInput, PxRect, Surface, SurfaceId};
+use crate::{Canvas, Config, Hotkey, Input, Kind, Monitor, Page, PageInput, PxRect, Surface, SurfaceId};
 use cc_base::{Callback, Image, log, no_panic};
 use std::any::Any;
 use std::cell::{Cell, Ref, RefCell};
@@ -31,8 +31,21 @@ pub enum Action {
     Player,
     /// Pauses what is playing, or goes on with it.
     PlayPause,
+    /// Takes a screenshot.
+    Capture(Capture),
     /// Opens the overlay at the page with this id.
     Page(&'static str),
+}
+
+/// What a screenshot shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Capture {
+    /// Every monitor.
+    All,
+    /// What the user picks.
+    Region,
+    /// The active window.
+    Window,
 }
 
 /// News for every module.
@@ -343,6 +356,23 @@ pub struct App {
 const WM_WAKE: u32 = WM_APP;
 const HOTKEY_OVERLAY: i32 = 1;
 const HOTKEY_LAUNCHER: i32 = 2;
+/// The ids from here on belong to [`CAPTURES`].
+const HOTKEY_CAPTURE: i32 = 3;
+/// PrtSc alone, with Ctrl and with Alt.
+const CAPTURES: [(Hotkey, Capture); 3] = {
+    const fn key(ctrl: bool, alt: bool) -> Hotkey {
+        Hotkey { ctrl, alt, shift: false, win: false, vk: 0x2C }
+    }
+    [(key(false, false), Capture::All), (key(true, false), Capture::Region), (key(false, true), Capture::Window)]
+};
+
+fn hotkey_action(id: i32) -> Option<Action> {
+    match id {
+        HOTKEY_OVERLAY => Some(Action::Overlay),
+        HOTKEY_LAUNCHER => Some(Action::Launcher),
+        _ => CAPTURES.get(usize::try_from(id - HOTKEY_CAPTURE).ok()?).map(|(_, what)| Action::Capture(*what)),
+    }
+}
 
 thread_local! {
     /// For the main window's procedure.
@@ -440,8 +470,11 @@ impl Runtime {
                 Queued::Surface(owner, id, input) => self.send(owner, Event::Surface(id, input)),
                 Queued::Message(owner, message) => self.send(owner, Event::Message(message)),
                 Queued::Timer(key) => self.timer_fired(key),
-                Queued::Hotkey(HOTKEY_OVERLAY) => self.act(Action::Overlay),
-                Queued::Hotkey(_) => self.act(Action::Launcher),
+                Queued::Hotkey(id) => {
+                    if let Some(action) = hotkey_action(id) {
+                        self.act(action);
+                    }
+                }
                 Queued::DisplayChanged => self.broadcast(System::DisplayChanged),
                 Queued::ExplorerRestarted => self.broadcast(System::ExplorerRestarted),
                 Queued::Resumed => self.broadcast(System::Resumed),
@@ -497,7 +530,7 @@ impl Runtime {
             self.unload(def);
         }
         self.stop_timers(|_| true);
-        for id in [HOTKEY_OVERLAY, HOTKEY_LAUNCHER] {
+        for id in HOTKEY_OVERLAY..HOTKEY_CAPTURE + CAPTURES.len() as i32 {
             let _ = unsafe { UnregisterHotKey(Some(self.main), id) };
         }
     }
@@ -622,14 +655,16 @@ impl Runtime {
         }
     }
 
-    /// The launcher's shortcut is only taken while the launcher is loaded, so Ctrl+Tab goes back to
-    /// other programs when it is off.
+    /// Shortcuts of a module are only taken while it is loaded, so Ctrl+Tab goes back to other programs when the
+    /// launcher is off.
     fn apply_hotkeys(&self) {
         let keys = self.config.borrow().hotkeys.clone();
-        let launcher = self.defs.iter().position(|d| d.id == "launcher");
-        let launcher_on = launcher.is_some_and(|d| self.state_of(d) == State::On);
+        let loaded = |id| self.defs.iter().position(|d| d.id == id).is_some_and(|d| self.state_of(d) == State::On);
+        let fixed = [(HOTKEY_OVERLAY, keys.overlay, true), (HOTKEY_LAUNCHER, keys.launcher, loaded("launcher"))];
+        let capture = loaded("screenshots");
+        let captures = CAPTURES.iter().zip(HOTKEY_CAPTURE..).map(|((key, _), id)| (id, *key, capture));
         let mut errors = Vec::new();
-        for (id, key, on) in [(HOTKEY_OVERLAY, keys.overlay, true), (HOTKEY_LAUNCHER, keys.launcher, launcher_on)] {
+        for (id, key, on) in fixed.into_iter().chain(captures) {
             unsafe {
                 let _ = UnregisterHotKey(Some(self.main), id);
                 if on
@@ -848,6 +883,16 @@ mod tests {
         assert!(!Config::load(&path).modules.launcher, "turning a module off is remembered");
         assert_eq!(ctx.modules()[2].state, State::Off);
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn every_shortcut_has_an_action() {
+        let actions: Vec<_> = (0..8).map(hotkey_action).collect();
+        let capture = |what| Some(Action::Capture(what));
+        assert_eq!(actions[1..3], [Some(Action::Overlay), Some(Action::Launcher)]);
+        assert_eq!(actions[3..6], [capture(Capture::All), capture(Capture::Region), capture(Capture::Window)]);
+        assert_eq!((actions[0], actions[6], actions[7]), (None, None, None));
+        assert_eq!(CAPTURES.map(|(key, _)| key.to_string()), ["PrtSc", "Ctrl+PrtSc", "Alt+PrtSc"]);
     }
 
     /// What the pages' modules heard, kept apart from the other test's list.

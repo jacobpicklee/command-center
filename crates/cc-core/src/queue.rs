@@ -29,6 +29,10 @@ pub enum Input {
     Click { id: Id, button: Button, x: f32, y: f32, double: bool },
     /// Pointer moved with the left button held since `id` was pressed, even outside the surface.
     Drag { id: Id, x: f32, y: f32 },
+    /// Pointer moved, even outside the surface while a button is held. Only after `Surface::follow_pointer`.
+    Move { x: f32, y: f32 },
+    /// Button let go, wherever that was. Only after `Surface::follow_pointer`.
+    Up { button: Button, x: f32, y: f32 },
     /// Wheel notches, positive is away from the user.
     Wheel { id: Option<Id>, delta: f32 },
     /// A key that is not text, as a virtual key code.
@@ -59,8 +63,8 @@ pub(crate) fn push(item: Queued) {
     QUEUE.with_borrow_mut(|q| {
         // Only the last of several pointer positions matters.
         if let (
-            Some(Queued::Surface(_, s0, Input::Drag { x, y, .. })),
-            Queued::Surface(_, s1, Input::Drag { x: nx, y: ny, .. }),
+            Some(Queued::Surface(_, s0, Input::Drag { x, y, .. } | Input::Move { x, y })),
+            Queued::Surface(_, s1, Input::Drag { x: nx, y: ny, .. } | Input::Move { x: nx, y: ny }),
         ) = (q.back_mut(), &item)
             && s0 == s1
         {

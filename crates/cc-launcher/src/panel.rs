@@ -335,7 +335,7 @@ impl Launcher {
             Target::File(file) => {
                 hand_over_foreground();
                 if admin {
-                    run::show_in_folder(&file.path)
+                    cc_apps::show_in_folder(std::path::Path::new(&file.path))
                 } else {
                     run::open(&file.path)
                 }
