@@ -45,6 +45,7 @@ fn view(tab: Tab, pages: Vec<Entry>) -> View {
             module("music", "Music", "Spotify on the top bar"),
             module("games", "Games", "play and update games"),
             module("screenshots", "Screenshots", "PrtSc, with Ctrl for an area"),
+            module("clipboard", "Clipboard", "what you copied, on Win+V"),
         ],
         overlay_key: "Ctrl+`".into(),
         launcher_key: "Ctrl+Tab".into(),

@@ -3,7 +3,7 @@
 use super::Combo;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, SendInput,
-    VIRTUAL_KEY, VK_A, VK_LWIN, VK_N, VK_RWIN,
+    VIRTUAL_KEY, VK_A, VK_CONTROL, VK_LWIN, VK_N, VK_RWIN, VK_V,
 };
 
 pub const MARK: usize = 0x6363_4B59;
@@ -13,13 +13,22 @@ const HARMLESS: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
 
 type Key = (VIRTUAL_KEY, bool);
 
+const PASTE: &[Key] = &[(VK_CONTROL, true), (VK_V, true), (VK_V, false), (VK_CONTROL, false)];
+
 /// Keeps stock Start closed when the held Win key is released. Returns whether it worked.
 pub fn mask_win() -> bool {
     send(&[(HARMLESS, true), (HARMLESS, false)])
 }
 
 pub fn native(combo: Combo) {
-    let keys = native_keys(combo, held(VK_LWIN) || held(VK_RWIN));
+    send_or_let_go(native_keys(combo, held(VK_LWIN) || held(VK_RWIN)));
+}
+
+pub fn paste() {
+    send_or_let_go(PASTE);
+}
+
+fn send_or_let_go(keys: &[Key]) {
     if !send(keys) {
         // Part of it may have gone through. Releasing a key that is up does nothing.
         for &(key, _) in keys.iter().rev() {
@@ -32,12 +41,15 @@ pub fn native(combo: Combo) {
 fn native_keys(combo: Combo, win_held: bool) -> &'static [Key] {
     const A: &[Key] = &[(VK_LWIN, true), (VK_A, true), (VK_A, false), (VK_LWIN, false)];
     const N: &[Key] = &[(VK_LWIN, true), (VK_N, true), (VK_N, false), (VK_LWIN, false)];
+    const V: &[Key] = &[(VK_LWIN, true), (VK_V, true), (VK_V, false), (VK_LWIN, false)];
     match combo {
         Combo::WinTap => &[(VK_LWIN, true), (VK_LWIN, false)],
         Combo::WinA if win_held => &A[1..3],
         Combo::WinN if win_held => &N[1..3],
+        Combo::WinV if win_held => &V[1..3],
         Combo::WinA => A,
         Combo::WinN => N,
+        Combo::WinV => V,
     }
 }
 
@@ -70,7 +82,7 @@ mod tests {
 
     #[test]
     fn native_combos_release_what_they_press() {
-        for combo in [Combo::WinTap, Combo::WinA, Combo::WinN] {
+        for combo in Combo::ALL {
             for win_held in [false, true] {
                 let keys = native_keys(combo, win_held);
                 assert!(keys.len() <= 4);

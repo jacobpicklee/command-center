@@ -3,12 +3,13 @@ use std::collections::BTreeSet;
 
 const A: u32 = 0x41;
 const N: u32 = 0x4E;
+const V: u32 = 0x56;
 const E: u32 = 0x45;
 const CTRL: u32 = 0xA2;
 const SHIFT: u32 = 0xA0;
 
 fn all() -> Claimed {
-    Claimed::of(&[Combo::WinTap, Combo::WinA, Combo::WinN])
+    Claimed::of(&Combo::ALL)
 }
 
 /// A keyboard, our hook, and the part of Windows behind it.
@@ -134,7 +135,7 @@ fn win_repeat_after_a_combo_is_not_a_tap() {
 
 #[test]
 fn win_a_fires_once_while_repeating() {
-    for (key, combo) in [(A, Combo::WinA), (N, Combo::WinN)] {
+    for (key, combo) in [(A, Combo::WinA), (N, Combo::WinN), (V, Combo::WinV)] {
         let pc = run(&[press(LWIN), press(key), press(key), press(key), lift(key), lift(LWIN)]);
         assert_eq!((pc.fired, pc.stock), (vec![combo], vec![]));
         assert!(pc.windows.is_empty());
@@ -261,13 +262,13 @@ fn nothing_ever_sticks() {
             end.key(vk, false);
         }
         assert!(end.windows.is_empty(), "stuck: {:?}", end.windows);
-        assert_eq!(end.state.eaten, [None; 2]);
+        assert_eq!(end.state.eaten, [None; 3]);
         assert!(!end.state.tap_pending());
         *count += 1;
         if steps == 0 {
             return;
         }
-        for vk in [LWIN, RWIN, A, N, E, CTRL] {
+        for vk in [LWIN, RWIN, A, V, E, CTRL] {
             let mut next = pc.clone();
             let down = !pc.fingers.contains(&vk);
             next.key(vk, down);

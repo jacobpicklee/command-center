@@ -292,7 +292,7 @@ pub struct Modules {
 }
 
 // In Default: whether it is on for somebody who has never chosen.
-Modules { bars: true, launcher: true, start: true, center: true, music: true, games: true, screenshots: true, space: true }
+Modules { bars: true, /* ... */ clipboard: true, space: true }
 
 // In get:
 "space" => self.space,

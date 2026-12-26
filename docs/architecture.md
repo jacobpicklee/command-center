@@ -5,7 +5,7 @@
 ```
 command-center                 the exe: module list, overlay, arguments
   ├─ cc-topbar  cc-dock  cc-launcher  cc-start  cc-center  cc-music  cc-games
-  │  cc-screenshots           modules: UI
+  │  cc-screenshots  cc-clipboard                     modules: UI
   │    └─ cc-core              module system, windows, drawing, config
   ├─ cc-shell                  taskbar, guard process, Win key
   └─ cc-apps  cc-sys  cc-tray  cc-notify  cc-wins  cc-soloist  cc-play            services: no UI
@@ -92,6 +92,15 @@ For picking an area, each monitor gets a window with its own frozen picture, so 
 about 60 MB on three monitors, and is freed before the result is encoded. The PNG and the clipboard's copy are written
 on a worker too, a few rows at a time.
 
+## Clipboard
+
+Windows keeps the history, and `cc-clipboard` only shows it: through `Windows.ApplicationModel.DataTransfer.Clipboard`,
+on a thread that lives as long as the panel. What programs keep out of the history, such as passwords, never gets here.
+With the history turned off, Win+V goes to Windows.
+
+Pasting makes the entry the current one, waits until Enter is up, closes the panel, and presses Ctrl+V only once the
+program from before is in front again. If it does not come back, the entry just stays on the clipboard.
+
 ## Games
 
 A game is one file in `cc-play` that says how to sign in, which files there are and how to start it. Everything else is
@@ -137,7 +146,7 @@ The pieces behind this, all in `cc-shell`:
   MB.
 - **Crash handlers.** A panic hook and an exception filter, for getting the taskbar back a moment earlier than the
   guard could.
-- **Keys.** A low-level keyboard hook that exists only while a module claims Win, Win+N or Win+A. All other Win
+- **Keys.** A low-level keyboard hook that exists only while a module claims Win, Win+N, Win+A or Win+V. All other Win
   shortcuts reach Windows untouched. The hook runs inside every key press on the PC: no allocation, locking or file
   access in it.
 

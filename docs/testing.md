@@ -24,7 +24,7 @@ cargo test -p cc-dock --lib -- --ignored --exact live_tests::on_the_desktop --no
 
 ```powershell
 cargo run -p cc-topbar --example shots     # also cc-dock, cc-launcher, cc-start, cc-center, cc-music, cc-games,
-                                           # cc-screenshots
+                                           # cc-screenshots, cc-clipboard
 cargo run -p cc-core --example gallery -- target\shots\gallery.png     # every drawing element once
 cargo test -p command-center               # writes the overlay's pictures
 ```
@@ -56,6 +56,7 @@ Close the program first (`command-center --quit`). Two copies would fight over t
 | `cc-soloist soloist` | Commands to the real Soloist, one after the other. **It really plays** |
 | `cc-games live` | The pages in a frame of their own. With accounts, against the real game |
 | `cc-screenshots live` | Picking an area 40 times with a pointer that moves by itself, memory. With `hand`, the shortcuts |
+| `cc-clipboard live` | Finding, pasting and deleting entries of its own, memory. With `hand`, Win+V |
 | `cc-net memory` | Memory during downloads, against a server of its own. Opens nothing |
 | `cc-play fetch` | Checking and updating a game against the real server. Opens nothing |
 

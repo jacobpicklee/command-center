@@ -35,8 +35,8 @@ pub struct Event {
 pub struct State {
     /// The Win key that went down with nothing since.
     tap: Option<u32>,
-    /// When A and N were last swallowed, while they are held.
-    eaten: [Option<u32>; 2],
+    /// When A, N and V were last swallowed, while they are held.
+    eaten: [Option<u32>; 3],
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -63,7 +63,7 @@ impl Claimed {
 
 impl State {
     pub const fn new() -> State {
-        State { tap: None, eaten: [None; 2] }
+        State { tap: None, eaten: [None; 3] }
     }
 
     /// A Win tap may be under way, so mouse buttons matter.
@@ -98,6 +98,7 @@ impl State {
         let (combo, eaten) = match e.vk {
             0x41 => (Combo::WinA, &mut self.eaten[0]),
             0x4E => (Combo::WinN, &mut self.eaten[1]),
+            0x56 => (Combo::WinV, &mut self.eaten[2]),
             _ => return Action::default(),
         };
         let was_eaten = eaten.take();

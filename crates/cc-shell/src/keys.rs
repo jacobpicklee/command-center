@@ -1,4 +1,4 @@
-//! Takes the Win key, Win+A and Win+N from Windows while a [`Claim`] exists.
+//! Takes the Win key, Win+A, Win+N and Win+V from Windows while a [`Claim`] exists.
 //!
 //! Windows keeps its own behaviour while an admin window is in front, because it hides those key
 //! presses from us, and whenever our hook is gone.
@@ -21,11 +21,14 @@ pub enum Combo {
     WinTap,
     WinA,
     WinN,
+    WinV,
 }
 
 impl Combo {
+    const ALL: [Combo; 4] = [Combo::WinTap, Combo::WinA, Combo::WinN, Combo::WinV];
+
     fn from_index(i: usize) -> Option<Combo> {
-        [Combo::WinTap, Combo::WinA, Combo::WinN].get(i).copied()
+        Combo::ALL.get(i).copied()
     }
 }
 
@@ -84,6 +87,11 @@ pub fn send_native(combo: Combo) {
     send::native(combo);
 }
 
+/// Presses Ctrl+V in whatever program has the keyboard. Make sure first that it is the right one.
+pub fn paste() {
+    send::paste();
+}
+
 /// Returns how many claims are left.
 fn update(change: impl FnOnce(&mut Vec<Entry>)) -> usize {
     let mut claims = lock(&CLAIMS);
@@ -110,10 +118,10 @@ mod tests {
 
     #[test]
     fn combos_survive_the_trip_through_a_message() {
-        for combo in [Combo::WinTap, Combo::WinA, Combo::WinN] {
+        for combo in Combo::ALL {
             assert_eq!(Combo::from_index(combo as usize), Some(combo));
             assert!(Claimed::of(&[combo]).has(combo));
         }
-        assert_eq!(Combo::from_index(3), None);
+        assert_eq!(Combo::from_index(Combo::ALL.len()), None);
     }
 }

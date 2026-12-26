@@ -72,6 +72,13 @@ static MODULES: &[ModuleDef] = &[
         listed: true,
         parts: &[Part { name: "screenshots", load: cc_screenshots::load }],
     },
+    ModuleDef {
+        id: "clipboard",
+        name: "Clipboard",
+        about: "what you copied, on Win+V",
+        listed: true,
+        parts: &[Part { name: "clipboard", load: cc_clipboard::load }],
+    },
     #[cfg(feature = "crash-test")]
     ModuleDef {
         id: "crash-test",
@@ -126,6 +133,7 @@ fn stock_windows(action: Action) {
         Action::Start => keys::send_native(keys::Combo::WinTap),
         Action::Notifications => keys::send_native(keys::Combo::WinN),
         Action::QuickSettings => keys::send_native(keys::Combo::WinA),
+        Action::Clipboard => keys::send_native(keys::Combo::WinV),
         Action::Overlay
         | Action::Launcher
         | Action::Player

@@ -13,6 +13,7 @@ whenever it is closed or something breaks.
 | Win | Start menu |
 | Win+N | Notifications and calendar |
 | Win+A | Volume, output device, Bluetooth, do not disturb |
+| Win+V | What you copied earlier |
 | PrtSc | Takes a screenshot of every monitor |
 | Ctrl+PrtSc | Takes one of an area or a window that you pick |
 | Alt+PrtSc | Takes one of the active window |
@@ -32,6 +33,7 @@ Each one loads and unloads on its own from the overlay. With a module off, Windo
 | **Music** | Plays Spotify on this PC, with a small player and the queue. Also shows what other programs play |
 | **Games** | Updates and starts games, with one account or several at once |
 | **Screenshots** | Copies pictures of the screen and saves them in your Screenshots folder |
+| **Clipboard** | Finds what you copied earlier and pastes it |
 
 Good to know:
 
@@ -44,6 +46,8 @@ Good to know:
 - **Screenshots:** with Ctrl+PrtSc the screen freezes. Drag over an area, or click a window. Esc or a right click
   cancels. Click the note afterwards to see the file in its folder. Games in exclusive fullscreen can come out black;
   borderless works.
+- **Clipboard:** type to search, Enter pastes, Delete removes. It shows Windows' own history, so nothing is stored
+  twice. Turn the history on under Settings > System > Clipboard.
 
 ### Spotify
 

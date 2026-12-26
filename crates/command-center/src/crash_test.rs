@@ -73,13 +73,14 @@ impl CrashTest {
 
     /// Measures before the first panel, and with each one open and closed again.
     fn look_at_panels(&mut self) {
-        const PANELS: [(&str, Action); 6] = [
+        const PANELS: [(&str, Action); 7] = [
             ("overlay", Action::Overlay),
             ("launcher", Action::Launcher),
             ("start", Action::Start),
             ("notifications", Action::Notifications),
             ("quick settings", Action::QuickSettings),
             ("player", Action::Player),
+            ("clipboard", Action::Clipboard),
         ];
         let (panel, phase) = (self.step / 3, self.step % 3);
         if self.step == 0 {
@@ -103,13 +104,14 @@ impl CrashTest {
     /// Opens and closes every panel in turn.
     fn open_everything(&mut self) {
         // On its music page, because the page of a game would ask the game's server every time.
-        const ACTIONS: [[Action; 2]; 6] = [
+        const ACTIONS: [[Action; 2]; 7] = [
             [Action::Page("music"), Action::Overlay],
             [Action::Launcher; 2],
             [Action::Start; 2],
             [Action::Notifications; 2],
             [Action::QuickSettings; 2],
             [Action::Player; 2],
+            [Action::Clipboard; 2],
         ];
         const ROUND: usize = 2 * ACTIONS.len();
         self.measure(8 * ROUND, 40 * ROUND);

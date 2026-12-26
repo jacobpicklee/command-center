@@ -36,6 +36,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "cc-clipboard"
+version = "0.1.0"
+dependencies = [
+ "cc-base",
+ "cc-core",
+ "cc-shell",
+ "windows",
+]
+
+[[package]]
 name = "cc-core"
 version = "0.1.0"
 dependencies = [
@@ -209,6 +219,7 @@ version = "0.1.0"
 dependencies = [
  "cc-base",
  "cc-center",
+ "cc-clipboard",
  "cc-core",
  "cc-dock",
  "cc-games",

@@ -31,6 +31,8 @@ pub enum Action {
     Player,
     /// Pauses what is playing, or goes on with it.
     PlayPause,
+    /// Opens or closes the clipboard history.
+    Clipboard,
     /// Takes a screenshot.
     Capture(Capture),
     /// Opens the overlay at the page with this id.
