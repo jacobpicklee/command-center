@@ -22,7 +22,7 @@ on `cc-base`, `cc-net` and `windows`. That way each crate can be built, run and 
 | `cc-core` | `Module`, `Ctx`, `App`, `Surface`, `Canvas`, `Menu`, `Tip`, `TextField`, `Config`, `theme`, `shot` |
 | `cc-shell` | `taskbar::HiddenTaskbar`, `guard::Guard`, `keys::claim`, `keys::claim_switching` |
 | `cc-apps` | `Catalog` of installed apps, `icon`, `launch`, `open`, `fuzzy`, `Usage` |
-| `cc-sys` | `audio`, `media`, `network`, `bluetooth`, `disks`, `monitors`, `session` (lock, sleep, restart and so on) |
+| `cc-sys` | `audio`, `media`, `network`, `bluetooth`, `disks`, `load`, `monitors`, `session` (lock, sleep, restart and so on) |
 | `cc-tray` | `Tray`: other programs' notification-area icons, and clicks on them |
 | `cc-notify` | `Notifications`, `dnd` |
 | `cc-wins` | `Tracker` of taskbar windows and the order they were used in, `activate`, `minimize`, `close`, `icon` |
@@ -226,6 +226,9 @@ state and hears `Shown`, `Hidden` and input. If that module is turned off or fai
   ordinary window in front, even a maximized one, does not count.
 - **Games** never asks a server because its widget is visible, only after a click.
 - **Music** moves the seek bar once a second, and only while something plays and the widget or the player shows it.
+- **This PC** is a part of its own in `cc-center`. Windows does not tell how busy it is, so `cc_sys::load` is asked every
+  two seconds, on a worker, and only between `Shown` and `Hidden`. Its numbers for the graphics card come from the
+  graphics kernel (`D3DKMTQueryStatistics`), without a D3D device or performance counters.
 
 ## When something fails
 

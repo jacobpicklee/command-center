@@ -2,8 +2,8 @@
 
 use cc_center::calendar::{Date, Month};
 use cc_center::screens::{Bright, page, trial};
-use cc_center::{WIDTH, inbox, locale::Names, notes, quick};
-use cc_core::{Canvas, Id, Image, Page, Result, shot};
+use cc_center::{WIDTH, gauges, inbox, locale::Names, notes, quick};
+use cc_core::{Canvas, Id, Image, Page, Result, Widget, shot};
 use cc_notify::{Access, Note};
 use cc_sys::monitors::modes::{Mode, Modes, Size};
 use cc_sys::monitors::{Answer, Choice, Level, Monitor, vcp};
@@ -17,7 +17,8 @@ fn main() -> Result<()> {
     let _ = std::fs::create_dir_all(dir());
     inbox_shots()?;
     quick_shots()?;
-    monitor_shots()
+    monitor_shots()?;
+    gauge_shots()
 }
 
 fn dir() -> PathBuf {
@@ -154,6 +155,24 @@ fn quick_shots() -> Result<()> {
         ("quick-unknown", &quick::View::default(), None),
     ] {
         save(name, quick::height(view), hover, |c| quick::paint(view, c))?;
+    }
+    Ok(())
+}
+
+fn gauge_shots() -> Result<()> {
+    let view = |storage, memory, cpu, gpu| gauges::View { storage, memory, cpu, gpu };
+    for (name, view) in [
+        ("widget", view(Some(47), Some(62), Some(8), Some(31))),
+        ("widget-full", view(Some(100), Some(93), Some(100), Some(100))),
+        ("widget-idle", view(Some(3), Some(20), Some(0), Some(1))),
+        ("widget-first", view(Some(47), Some(62), None, None)),
+    ] {
+        let (w, h) = gauges::SIZE;
+        let path = dir().join(format!("cc-center-{name}.png"));
+        shot::png(&path, w, h, None, shot::DESKTOP, |c| {
+            Widget::paint_frame(c);
+            gauges::paint(&view, c);
+        })?;
     }
     Ok(())
 }

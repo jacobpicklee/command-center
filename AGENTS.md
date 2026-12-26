@@ -54,8 +54,8 @@ UI crates use `cc-core` and services, never each other. Services use only `cc-ba
 
 **Memory and CPU are features.** Idle is about 20 MB and no CPU time.
 
-- No polling and no busy threads. Windows events drive everything; the only regular tick is the clock's, once a
-  minute.
+- No polling and no busy threads. Windows events drive everything; the only regular ticks are the clock's, once
+  a minute, and the PC widget's, every two seconds while it can be seen.
 - No cache without a limit. Close a panel by dropping its `Surface`, along with its bitmaps.
 - Never create a D3D device or use a web view: either costs more than the whole program.
 - Nothing on the UI thread may block for more than about 5 ms. Use `ctx.worker` for disk, icons and slow calls.

@@ -1,6 +1,6 @@
 //! Our own notification center (Win+N) and quick settings (Win+A).
 //!
-//! It also has the Monitors page in the overlay, see `screens`.
+//! It also has the Monitors page in the overlay, see `screens`. The widget in `gauges` is a part of its own.
 //!
 //! While closed it keeps the shortcuts, the notification list and do not disturb. Sound, network and
 //! Bluetooth are only watched, and monitors only asked, while quick settings is open. Dropping the module gives both shortcuts
@@ -9,6 +9,8 @@
 // Public for `examples/shots.rs`.
 #[doc(hidden)]
 pub mod calendar;
+#[doc(hidden)]
+pub mod gauges;
 #[doc(hidden)]
 pub mod inbox;
 #[doc(hidden)]

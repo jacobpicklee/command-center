@@ -51,6 +51,7 @@ Close the program first (`command-center --quit`). Two copies would fight over t
 | `cc-notify notify` | The notification list, do not disturb |
 | `cc-sys sys`, `player` | Every system service, media buttons against a test player |
 | `cc-sys monitors` | What each monitor offers and how fast it answers. Only reads. With `--cycles 40`, leaks |
+| `cc-sys load` | How busy the PC is, how long asking takes, handles. Only reads |
 | `cc-apps apps` | The app catalog, icons, matching |
 | `cc-wins wins` | The window list, read only |
 | `cc-music live` | What is playing, the player, memory. With `test`, against a media session of its own |

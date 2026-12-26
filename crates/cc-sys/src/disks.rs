@@ -34,6 +34,11 @@ pub fn list() -> Vec<Disk> {
     disks
 }
 
+/// The drive with Windows on it. It never sleeps while the PC is in use.
+pub fn system() -> Option<Disk> {
+    read(&format!("{}\\", std::env::var("SystemDrive").ok()?))
+}
+
 /// Bit 0 of the mask is `A:`.
 fn roots(mask: u32) -> impl Iterator<Item = String> {
     (b'A'..=b'Z')

@@ -50,7 +50,10 @@ static MODULES: &[ModuleDef] = &[
         name: "Center",
         about: "notifications, quick settings, monitors",
         listed: true,
-        parts: &[Part { name: "center", load: cc_center::load }],
+        parts: &[
+            Part { name: "center", load: cc_center::load },
+            Part { name: "PC widget", load: cc_center::gauges::load },
+        ],
     },
     ModuleDef {
         id: "music",
@@ -90,7 +93,7 @@ static MODULES: &[ModuleDef] = &[
     ModuleDef {
         id: "widgets",
         name: "Widgets",
-        about: "games and music on the desktop",
+        about: "games, music and this PC on the desktop",
         listed: true,
         parts: &[Part { name: "widgets", load: cc_widgets::load }],
     },

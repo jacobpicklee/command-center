@@ -36,7 +36,7 @@ Each one loads and unloads on its own from the overlay. With a module off, Windo
 | **Screenshots** | Copies pictures of the screen and saves them in your Screenshots folder |
 | **Clipboard** | Finds what you copied earlier and pastes it |
 | **Switcher** | Switches between open windows with Alt+Tab |
-| **Widgets** | Puts games and what is playing on the desktop, behind all windows |
+| **Widgets** | Puts games, what is playing and how busy the PC is on the desktop, behind all windows |
 
 Good to know:
 
@@ -55,7 +55,10 @@ Good to know:
   mouse select a window, and letting go of Alt opens it. Type to search, press 1 to 9 to jump to a window, Delete to
   close one, Esc to cancel. In fullscreen programs and admin windows you get Windows' own Alt+Tab.
 - **Widgets:** drag one by any empty part of it. It snaps to the edges and to the others, and stays there. The
-  **Widgets** page of the overlay turns each one on and off. They come from Games and Music, so those have to be on.
+  **Widgets** page of the overlay turns each one on and off. They come from Games, Music and Center, so
+  those have to be on.
+- **This PC:** a widget with how full the drive with Windows and the memory are, and how busy the processor and the
+  graphics card are, as an average over two seconds.
 
 ### Spotify
 
