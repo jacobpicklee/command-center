@@ -81,6 +81,11 @@ impl Install {
         self.root.join(wow.folder()).join("Wow.exe")
     }
 
+    /// Where its addons are.
+    pub(crate) fn interface(&self, wow: Wow) -> PathBuf {
+        self.root.join(wow.folder()).join("Interface")
+    }
+
     pub fn has(&self, wow: Wow) -> bool {
         self.exe(wow).is_file()
     }

@@ -12,6 +12,8 @@ pub trait Web {
 /// Where the gzipped files come from. Several threads use it at once.
 pub trait Source: Sync {
     fn size(&self, url: &str) -> Result<u64>;
+    /// Where the server sends us instead, if it does.
+    fn moved_to(&self, url: &str) -> Result<Option<String>>;
     fn download(
         &self,
         url: &str,
@@ -32,6 +34,9 @@ impl Web for Client {
 impl Source for Client {
     fn size(&self, url: &str) -> Result<u64> {
         self.size(url)
+    }
+    fn moved_to(&self, url: &str) -> Result<Option<String>> {
+        self.moved_to(url)
     }
     fn download(
         &self,

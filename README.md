@@ -77,11 +77,17 @@ account starts with is chosen when you add or edit it.
 The widget is for playing and updating, and the page for accounts. The widget asks the game's server only
 when you click something.
 
-World of Warcraft has a widget only, with **Forever** and **Retail**. It shows if the game and Battle.net are installed.
+World of Warcraft shows if the game and Battle.net are installed. Its widget has **Forever** and **Retail**.
 **Play** opens Battle.net if it is closed, which signs in by itself, lets it update the game and starts it. Only one of
 the two runs at a time. A WoW that has gone on without a window for half a minute is closed. One that is frozen gets a
 **Force close** button. Battle.net is closed again after playing if **Play** has opened it, unless it is busy or you
 opened its window. If it wants something, such as signing in again, the widget says so and Battle.net comes to the front.
+
+The page of World of Warcraft updates, installs and removes addons from CurseForge. That needs an API key of your own,
+which the page asks for and keeps in Windows Credential Manager. The widget updates all addons at once. CurseForge is
+asked only when you click something, and Play leaves addons as they are. The first time, the list of addons comes from
+WowUp if you have used that. Stop updating with it then, as neither hears of what the other does. Addons that came from
+elsewhere are not listed and not touched, and neither are the settings of any addon.
 
 In Battle.net, multiple instances have to stay turned off under **Settings**, **App**. The widget checks that before it
 asks for a game, because Battle.net would otherwise open a second copy and forget who is signed in.
@@ -109,8 +115,8 @@ overlay, and delete that folder together with the two below. Games stay installe
 | Path | Holds |
 |---|---|
 | `%APPDATA%\command-center` | Settings: `config.toml` |
-| `%LOCALAPPDATA%\command-center` | Log, usage counts, what was found when checking games, what your monitors can do, and the state of the Windows taskbar while it is hidden |
-| Credential Manager, `command-center:…` | One entry for each account of a game |
+| `%LOCALAPPDATA%\command-center` | Log, usage counts, what was found when checking games, which addons are installed, what your monitors can do, and the state of the Windows taskbar while it is hidden |
+| Credential Manager, `command-center:…` | One entry for each account of a game, and the CurseForge key |
 
 ## If something goes wrong
 

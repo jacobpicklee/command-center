@@ -6,13 +6,20 @@
 //! when a file that somebody keeps open has grown.
 
 #[doc(hidden)]
+pub mod addons;
+#[doc(hidden)]
 pub mod flow;
+#[doc(hidden)]
+pub mod line;
+mod shop;
+#[doc(hidden)]
+pub mod shop_view;
 #[doc(hidden)]
 pub mod view;
 
 use crate::view::CARD;
 use cc_base::no_panic;
-use cc_core::{Bitmap, Button, Ctx, Id, Image, Input, Widget, WidgetInput, log};
+use cc_core::{Action, Bitmap, Button, Ctx, Id, Image, Input, PageIcon, PageInput, Widget, WidgetInput, log};
 use cc_play::wow::{self, ClientLog, Install, Wow};
 use cc_wins::Tracker;
 use flow::{Effect, Flow, Process, Row, Seen, Window};
@@ -36,6 +43,7 @@ pub enum News {
     /// `None` if the look failed.
     Looked(Wants, Option<Seen>, Option<Log>),
     Newest(Wow, Option<String>),
+    Addons(addons::Said),
     Failed(String),
     Ended(cc_play::Result<()>),
     Nothing,
@@ -49,6 +57,7 @@ pub struct Panel {
     games: Vec<Wow>,
     icon: Option<Bitmap>,
     flow: Flow,
+    shop: Option<shop::Shop>,
     tracker: Option<Tracker>,
     /// The windows of the games, to notice when that changes.
     windows: Vec<isize>,
@@ -69,6 +78,7 @@ impl Panel {
             games: Vec::new(),
             icon: None,
             flow: Flow::default(),
+            shop: None,
             tracker: None,
             windows: Vec::new(),
             log: None,
@@ -90,8 +100,10 @@ impl Panel {
         let now = Instant::now();
         match news {
             News::Found(install, games, icon) => {
-                (self.install, self.games) = (Some(install), games);
                 self.icon = icon.and_then(|i| i.fit(40)).and_then(|i| Bitmap::new(&i).ok());
+                let rail = self.icon.clone().map_or(PageIcon::Glyph('\u{f11b}'), PageIcon::Picture);
+                self.shop = Some(shop::Shop::new(&self.ctx, install.clone(), games.clone(), rail));
+                (self.install, self.games) = (Some(install), games);
                 // Without it, the state is only right after a click.
                 self.tracker = Tracker::start(self.ctx.poster().callback(|()| News::Windows))
                     .inspect_err(|e| log!("cannot follow the windows of WoW: {e}"))
@@ -119,6 +131,11 @@ impl Panel {
                 }
             }
             News::Newest(wow, newest) => self.flow.told_newest(wow, newest),
+            News::Addons(said) => {
+                if let Some(shop) = &mut self.shop {
+                    shop.said(said);
+                }
+            }
             News::Failed(why) => self.flow.failed(&why),
             News::Ended(result) => {
                 if let Err(e) = result {
@@ -131,6 +148,24 @@ impl Panel {
         self.carry_out();
         if !self.looking && std::mem::take(&mut self.look_again) {
             self.look();
+        }
+    }
+
+    pub fn page(&mut self, input: PageInput) {
+        if let Some(shop) = &mut self.shop {
+            shop.input(input);
+        }
+        self.carry_out();
+    }
+
+    fn press_line(&mut self) {
+        let end = self.shown.as_ref().and_then(|v| v.line.as_ref()?.end);
+        let (Some(shop), Some((press, _))) = (&mut self.shop, end) else { return };
+        match press {
+            line::Press::Page => self.ctx.act(Action::Page(ID)),
+            line::Press::Check => shop.check(),
+            line::Press::Update => shop.update_all(),
+            line::Press::Cancel => shop.cancel(),
         }
     }
 
@@ -150,6 +185,9 @@ impl Panel {
     fn click(&mut self, id: Id) {
         if id == CARD {
             return self.flow.dismiss();
+        }
+        if id == view::ADDONS {
+            return self.press_line();
         }
         let row = id.checked_sub(view::PLAY).and_then(|i| self.games.get(i as usize));
         let Some(&wow) = row else { return };
@@ -202,6 +240,11 @@ impl Panel {
             Some(wait) => self.ctx.once(self.timer, wait),
             None => self.ctx.cancel(self.timer),
         }
+        let plays = |wow: &&Wow| matches!(self.flow.row(**wow), Row::Playing | Row::Frozen);
+        let plays = self.games.iter().find(plays).copied();
+        if let Some(shop) = &mut self.shop {
+            shop.plays(plays);
+        }
         self.show();
     }
 
@@ -234,7 +277,11 @@ impl Panel {
         if self.games.is_empty() || !self.seen && self.shown.is_some() {
             return;
         }
-        let view = View::new(&self.flow, &self.games);
+        let mut view = View::new(&self.flow, &self.games);
+        if let Some(shop) = &self.shop {
+            view.about = self.games.iter().map(|wow| shop.addons.about(*wow)).collect();
+            view.line = Some(line::Line::new(&shop.addons, &self.games, shop.outdated().len()));
+        }
         if self.shown.as_ref().is_some_and(|old| **old == view) {
             return;
         }

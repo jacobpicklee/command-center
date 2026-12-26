@@ -1,7 +1,7 @@
 //! For each game a page in the overlay, with accounts, updating and starting, and a widget on the desktop for playing
 //! and updating.
 //!
-//! World of Warcraft only has a widget, in `wow`, because Battle.net does everything else.
+//! World of Warcraft is different, as Battle.net does most of it: everything about it is in `wow`.
 //!
 //! `flow` decides what happens next, `form` what was typed, `text` what it is called, and `view` and `widget` how it
 //! looks. None of them knows about threads or windows. `page` connects them.
@@ -78,6 +78,7 @@ impl Module for Games {
                     page.timer(id % TIMERS);
                 }
             }
+            Event::Page(wow::ID, input) => self.wow.page(input),
             Event::Page(id, input) => {
                 if let Some(page) = self.pages.iter_mut().find(|p| p.id() == id) {
                     page.input(input);

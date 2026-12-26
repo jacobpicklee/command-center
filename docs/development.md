@@ -102,6 +102,7 @@ In `%LOCALAPPDATA%\command-center`:
 | `guard.restart` | When the guard last restarted the program |
 | `monitors.txt` | What each monitor says it can do, as asking takes seconds |
 | `soloist-volume.txt` | The volume to start Soloist with |
+| `games\wow-addons.json` | Addons of World of Warcraft: numbers of mod and file, folders, channel. Without it, the list comes from WowUp again |
 | `games\<game>.json` | SHA-1, size and time of each file of a game, so that a check reads only what changed |
 
 Accounts are in Windows Credential Manager under `command-center:`. Soloist keeps its login in

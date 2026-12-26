@@ -115,6 +115,12 @@ fn every_status_comes_back() {
             assert_eq!((result, got.as_slice()), (Err(Error::Status(status)), &b""[..]));
             assert_eq!(client.size(&url), Err(Error::Status(status)));
         }
+        let moved = match status {
+            200 => Ok(None),
+            301 | 302 | 303 | 307 | 308 => Ok(Some("/200".to_string())),
+            _ => Err(Error::Status(status)),
+        };
+        assert_eq!(client.moved_to(&url), moved);
     }
     assert!(server.asked().iter().all(|a| a.header("cookie").is_none()));
     assert!(server.asked().iter().all(|a| a.header("authorization").is_none()));

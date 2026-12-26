@@ -179,8 +179,8 @@ are not on the list are never touched.
 
 ### World of Warcraft
 
-Battle.net signs in, updates and starts it, so this is no `Game`: only a widget, in `cc-games/src/wow`, and `wow.rs` in
-`cc-play`. `flow.rs` decides everything, without Windows, from what a look on a worker has found.
+Battle.net signs in, updates and starts it, so this is no `Game`: it has a widget and a page of its own, in
+`cc-games/src/wow`, and `wow.rs` and `addons.rs` in `cc-play`. `flow.rs` decides everything about playing, without Windows, from what a look on a worker has found.
 
 - **Asking Battle.net.** `Battle.net.exe --autostarted` opens it, and `--exec="launch …"` asks the one that runs to
   start a game. That works only once it has signed in and knows its games, so we wait for both. Told earlier, or
@@ -196,6 +196,23 @@ Battle.net signs in, updates and starts it, so this is no `Game`: only a widget,
 - **The timer.** Windows that come and go make us look. A timer does too, but only between Play and the game's window,
   while something is left over or frozen, and until the Battle.net that we opened has closed. Nothing tells when a file
   that somebody keeps open has grown.
+
+**Addons** come from CurseForge, with the user's own key. `wow/addons.rs` in `cc-games` decides and does one thing at a
+time, `shop.rs` has the page and the workers.
+
+- **Which file.** A mod has files for several games. The newest one counts whose version type is that of this game and
+  that is as finished as the addon's channel asks for, never one with a lower number than the installed one.
+- **What is kept** is only what is on this PC anyway: the numbers of mod and file, the folders and the channel, in
+  `wow-addons.json`. CurseForge's terms do not allow keeping its answers, so names come from the `.toc` files until the
+  next check.
+- **The zip** comes from a stranger. It is downloaded only from `*.forgecdn.net`, without the key, and its SHA-1 is
+  compared before it is read. `zip.rs` refuses the whole addon if one path could lead out of its folder.
+- **In place.** `swap.rs` unpacks into `.command-center-addons` beside `AddOns`, moves the old folders there and the new
+  ones in. If one cannot be moved, all go back. If the PC goes off in between, the next update puts back what is
+  missing.
+- **What is not ours.** Only folders that the list has for this addon are replaced or removed. One that belongs to
+  another addon on the list is left out, and if a new one is there already and on no list, the update fails. Nothing
+  changes while that game runs.
 
 ## Widgets
 

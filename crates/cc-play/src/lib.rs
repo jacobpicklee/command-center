@@ -4,6 +4,7 @@
 //! Everything here that takes time blocks: call it from `ctx.worker`.
 
 mod account;
+pub mod addons;
 mod clash;
 mod files;
 mod memory;

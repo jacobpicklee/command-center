@@ -112,6 +112,10 @@ impl Server {
     pub fn answer(&mut self, path: &str, bodies: Vec<Vec<u8>>) {
         self.files.insert(format!("https://files.test/{path}"), Mutex::new(bodies));
     }
+    /// One file at any address, as it is.
+    pub fn at(&mut self, url: &str, body: Vec<u8>) {
+        self.files.insert(url.into(), Mutex::new(vec![body]));
+    }
     /// What was asked for since the last call, sorted.
     pub fn downloaded(&self) -> Vec<String> {
         let mut all = std::mem::take(&mut *self.downloads.lock().unwrap());
@@ -124,6 +128,11 @@ impl Source for Server {
     fn size(&self, url: &str) -> cc_net::Result<u64> {
         let bodies = self.files.get(url).ok_or(Error::Status(404))?.lock().unwrap();
         Ok(bodies[0].len() as u64)
+    }
+
+    /// An address with `moved/` in it leads to the same one without.
+    fn moved_to(&self, url: &str) -> cc_net::Result<Option<String>> {
+        Ok(url.contains("moved/").then(|| url.replace("moved/", "")))
     }
 
     fn download(

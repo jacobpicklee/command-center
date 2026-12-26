@@ -62,6 +62,7 @@ Close the program first (`command-center --quit`). Two copies would fight over t
 | `cc-switcher live` | Alt+Tab with real keys and the mouse, between windows of its own, memory. With `hand`, all windows. With `toggle`, unloading |
 | `cc-widgets live` | Two invented widgets: clicks, dragging, a fullscreen window, off and on, memory. With `desktop`, Win+D. With `hand`, for trying |
 | `cc-net memory` | Memory during downloads, against a server of its own. Opens nothing |
+| `cc-play addons` | Which addons are installed. Only reads. With `check` or `search`, asks CurseForge. With `update` or `remove`, **it changes the real ones** |
 | `cc-play fetch` | Checking and updating a game against the real server. Opens nothing |
 
 The comment at the top of each file explains the arguments. For example:

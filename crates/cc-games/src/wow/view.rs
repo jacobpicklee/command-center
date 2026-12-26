@@ -1,19 +1,26 @@
 //! What the widget of World of Warcraft looks like. Plain data in, pixels out.
 
 use super::flow::{Flow, Row, Step};
+use super::line::{Line, Press as LinePress};
 use crate::text::{Card, CardButton, Press};
 use crate::widget::{self, End, GAP, HEAD, PAD_X, PAD_Y, ROW, WIDTH, card_height, paint_icon, paint_note, paint_row};
 use cc_core::theme::{ACCENT, GREEN, OVERLAY1, PEACH, TEXT};
-use cc_core::{Bitmap, Canvas, Id, Style};
+use cc_core::{Bitmap, Canvas, Id, Look, Rect, Style};
 use cc_play::wow::Wow;
 
 /// Of a row, plus its number.
 pub const PLAY: Id = 1000;
+/// The end of the line about addons.
+pub const ADDONS: Id = 1100;
+const LINE: f32 = 28.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct View {
     pub rows: Vec<(Wow, Row)>,
+    /// What shows below the name of a game that nobody plays.
+    pub about: Vec<String>,
     pub card: Option<Card>,
+    pub line: Option<Line>,
 }
 
 impl View {
@@ -26,12 +33,13 @@ impl View {
             bad: true,
             ..Card::default()
         });
-        View { rows: games.iter().map(|&wow| (wow, flow.row(wow))).collect(), card }
+        View { rows: games.iter().map(|&wow| (wow, flow.row(wow))).collect(), card, about: Vec::new(), line: None }
     }
 
     pub fn size(&self) -> (f32, f32) {
         let card = self.card.as_ref().map_or(0.0, |card| 10.0 + card_height(card));
-        (WIDTH, (2.0 * PAD_Y + HEAD + card + self.rows.len() as f32 * (GAP + ROW)).ceil())
+        let line = if self.line.is_some() { GAP + LINE } else { 0.0 };
+        (WIDTH, (2.0 * PAD_Y + HEAD + card + line + self.rows.len() as f32 * (GAP + ROW)).ceil())
     }
 }
 
@@ -48,7 +56,7 @@ pub fn paint(view: &View, icon: Option<&Bitmap>, c: &Canvas) {
         r.take_top(GAP);
         let blocked = if let Row::Blocked(by) = row { blocked(by) } else { String::new() };
         let (end, about, color) = match row {
-            Row::Play => (End::Play, "", OVERLAY1),
+            Row::Play => (End::Play, view.about.get(i).map_or("", |a| a.as_str()), OVERLAY1),
             Row::Blocked(_) => (End::NoPlay, blocked.as_str(), OVERLAY1),
             Row::Playing => (End::Says("Playing", GREEN, Some(('\u{f2d0}', "Show"))), "", OVERLAY1),
             Row::Frozen => (End::ForceClose, "Does not react", PEACH),
@@ -57,6 +65,26 @@ pub fn paint(view: &View, icon: Option<&Bitmap>, c: &Canvas) {
         let row = widget::Row { glyph: '\u{f11b}', name: wow.name(), about: (about, color), id: PLAY + i as Id, end };
         paint_row(c, r.take_top(ROW), &row, &mut primary);
     }
+    if let Some(line) = &view.line {
+        r.take_top(GAP);
+        paint_line(line, r.take_top(LINE), c);
+    }
+}
+
+fn paint_line(line: &Line, r: Rect, c: &Canvas) {
+    let mut r = r.inset(2.0, 0.0);
+    match line.end {
+        Some((LinePress::Update, word)) => {
+            c.push(ADDONS, r.take_right(110.0), '\u{f019}', word, Look::Plain);
+        }
+        Some((_, word)) => {
+            let w = c.measure(word, &Style::new(11.5, TEXT)) + 12.0;
+            c.link(ADDONS, r.take_right(w), word);
+        }
+        None => {}
+    }
+    r.take_right(8.0);
+    c.text(&line.text, r, Style::new(12.0, if line.bad { PEACH } else { OVERLAY1 }));
 }
 
 fn blocked(by: &str) -> String {
@@ -90,13 +118,16 @@ mod tests {
             button: Some(CardButton { press: Press::Dismiss, glyph: ' ', word: "OK", on: true }),
             ..Card::default()
         });
-        let view = View { rows: Wow::ALL.into_iter().zip(rows).collect(), card };
+        let line = Line { text: "Addons ".repeat(20), bad: false, end: Some((LinePress::Update, "Update all")) };
+        let rows = Wow::ALL.into_iter().zip(rows).collect();
+        let view = View { rows, card, about: vec!["9 addon updates".into()], line: Some(line) };
         let (w, h) = view.size();
         let hits = shot::render(w, h, 1.0, None, |c| paint(&view, None, c)).unwrap().1;
         for (id, r) in &hits {
             assert!(r.x >= PAD_X && r.right() <= w - PAD_X && r.y >= PAD_Y && r.bottom() <= h - PAD_Y, "{id}: {r:?}");
         }
-        hits.into_iter().map(|(id, _)| id).collect()
+        assert_eq!(hits.last().map(|(id, _)| *id), Some(ADDONS));
+        hits.into_iter().map(|(id, _)| id).filter(|id| *id != ADDONS).collect()
     }
 
     #[test]

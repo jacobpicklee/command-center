@@ -45,10 +45,11 @@ fn is_safe(path: &str) -> bool {
         && path.split('/').next().is_some_and(|first| key(first) != key(STAGING))
 }
 
-fn is_name(name: &str) -> bool {
+/// Whether Windows takes it for the name of one file or folder, and for nothing else.
+pub fn is_name(name: &str) -> bool {
     !name.is_empty()
         && !name.ends_with(['.', ' ']) // also `.` and `..`
-        && !name.chars().any(|c| c.is_control() || r#"<>:"|?*\"#.contains(c))
+        && !name.chars().any(|c| c.is_control() || r#"<>:"|?*\/"#.contains(c))
         && !is_device(name)
         && !is_short(name)
 }

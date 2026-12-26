@@ -99,6 +99,18 @@ impl Client {
         }
     }
 
+    /// Where a redirect leads. The caller decides whether to go there. `None` if the file is right here.
+    pub fn moved_to(&self, url: &str) -> Result<Option<String>> {
+        let address = Address::parse(url)?;
+        let ask = Ask { method: "HEAD", address: &address, headers: &[], body: &[], piece: 0 };
+        let request = Request::send(&self.session, &ask, self.limit(Instant::now()))?;
+        match request.status()? {
+            200 => Ok(None),
+            status @ (301 | 302 | 303 | 307 | 308) => request.header("Location").map(Some).ok_or(Error::Status(status)),
+            status => Err(Error::Status(status)),
+        }
+    }
+
     /// Hands the body to `sink` piece by piece, in no more than 64 KB of memory. If the connection is cut, it goes on
     /// from there, so `sink` never sees a byte twice. It stops soon after `stop` is set: at the next piece, or
     /// within a fraction of a second if the server is silent.

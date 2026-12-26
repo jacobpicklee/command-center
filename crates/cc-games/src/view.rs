@@ -174,7 +174,7 @@ fn detail_width(card: &Card, w: f32) -> f32 {
     w - 32.0 - if card.button.is_some() { 142.0 } else { 0.0 }
 }
 
-fn card_height(card: &Card, w: f32) -> f32 {
+pub fn card_height(card: &Card, w: f32) -> f32 {
     match card.bar {
         Some(_) => 76.0,
         None => 48.0 + paragraph_height(&card.detail, detail_width(card, w), &SMALL, DETAIL_LINES),

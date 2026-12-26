@@ -99,7 +99,7 @@ fn target(game: &str, name: &str) -> Vec<u16> {
     wide(&format!("{PREFIX}:{game}:{name}"))
 }
 
-fn write(game: &str, name: &str, token: &Token) -> Result<()> {
+pub(crate) fn write(game: &str, name: &str, token: &Token) -> Result<()> {
     let mut target = target(game, name);
     let credential = CREDENTIALW {
         Type: CRED_TYPE_GENERIC,
@@ -142,7 +142,7 @@ fn read(game: &str, name: &str) -> Result<Option<Token>> {
     Ok(stored(game, name)?.and_then(|bytes| String::from_utf8(bytes).ok()).and_then(Token::new))
 }
 
-fn delete(game: &str, name: &str) -> Result<()> {
+pub(crate) fn delete(game: &str, name: &str) -> Result<()> {
     let target = target(game, name);
     match unsafe { CredDeleteW(PCWSTR(target.as_ptr()), CRED_TYPE_GENERIC, None) } {
         Err(e) if e.code() != ERROR_NOT_FOUND.to_hresult() => {

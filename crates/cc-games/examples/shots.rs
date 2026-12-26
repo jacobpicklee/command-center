@@ -1,13 +1,16 @@
 //! Pictures of every state, with invented names: `cargo run -p cc-games --example shots`
 
 use cc_core::theme::{BASE, MANTLE, RADIUS};
-use cc_core::{Bitmap, Canvas, GameAccount, Id, Image, Page, Rect, Result, Widget, shot};
+use cc_core::{Bitmap, Canvas, GameAccount, Id, Image, Page, Rect, Result, TextField, Widget, shot};
 use cc_games::flow::{Effect, Flow, Look, Serial, Updated};
 use cc_games::form::{Field, Form};
 use cc_games::text::Words;
 use cc_games::view::{self, Body, Main, More, View, paint};
 use cc_games::widget;
-use cc_games::wow::{flow as wow_flow, view as wow_view};
+use cc_games::wow::addons::{Addons, Said};
+use cc_games::wow::line::Line;
+use cc_games::wow::{flow as wow_flow, shop_view, view as wow_view};
+use cc_play::addons::{Checked, Hit, Installed, Plan, State};
 use cc_play::wow::{Client, Id as ProcessId, Kind, Wow};
 use cc_play::{Check, Error, GameFile, Progress, Status};
 use std::path::Path;
@@ -24,7 +27,8 @@ fn main() -> Result<()> {
     main_pages()?;
     crowded()?;
     forms()?;
-    wow()
+    wow()?;
+    addons()
 }
 
 fn save(name: &str, hover: Option<Id>, view: &View) -> Result<()> {
@@ -212,6 +216,91 @@ fn crowded() -> Result<()> {
         main.scroll = most;
     }
     save("many-scrolled", None, &view)
+}
+
+/// The page with the addons, and the line about them on the widget.
+fn addons() -> Result<()> {
+    use shop_view::{Typed, View};
+    let page = |name: &str, hover, addons: &Addons, plays, search: &str, sure| {
+        let mut text = TextField::default();
+        text.set(search);
+        let typed = Typed { game: 0, key: &TextField::secret(), search: &text, sure };
+        let view = View::new(addons, &Wow::ALL, plays, typed);
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/shots");
+        let (w, h) = Page::OVERLAY;
+        shot::png(&dir.join(format!("cc-games-addons-{name}.png")), w, h, hover, shot::DESKTOP, |c| {
+            frame(c);
+            c.clipped(Page::AREA, |c| shop_view::paint(&view, c));
+        })?;
+        let mut small = wow_view::View::new(&wow_flow::Flow::default(), &Wow::ALL);
+        small.about = Wow::ALL.iter().map(|wow| addons.about(*wow)).collect();
+        small.line = Some(Line::new(addons, &Wow::ALL, addons.outdated(Wow::Forever).len()));
+        let (w, h) = small.size();
+        shot::png(&dir.join(format!("cc-games-addons-widget-{name}.png")), w, h, None, shot::DESKTOP, |c| {
+            Widget::paint_frame(c);
+            wow_view::paint(&small, None, c);
+        })
+    };
+    let no = || Err::<(), _>(Error::Failed("The folder BagsOfPlenty is there already and is not its own".into()));
+    let mut a = Addons::default();
+    a.said(Said::HasKey(false));
+    page("key", None, &a, None, "", None)?;
+    a.try_key("invented".into());
+    a.said(Said::KeyTried(Err(Error::Failed("CurseForge does not take this key".into()))));
+    page("key-wrong", Some(shop_view::KEY_SITE), &a, None, "", None)?;
+    a.said(Said::KeyTried(Ok(())));
+    page("nothing", None, &a, None, "", None)?;
+    let names = [
+        "Bags of Plenty",
+        "Quest Whisperer",
+        "Raid Frames Deluxe",
+        "Tooltips",
+        "An Extraordinarily Long Name For An Addon That Nobody Would Ever Want To Type",
+        "Map Notes",
+        "Auction Helper",
+        "Threat",
+        "Cooldowns",
+    ];
+    let installed = |(i, name): (usize, &&str)| Installed { id: i as u32, name: name.to_string() };
+    a.said(Said::Listed(Wow::Forever, Ok(names.iter().enumerate().map(installed).collect())));
+    page("unchecked", None, &a, None, "", None)?;
+    let checked = names.iter().enumerate().map(|(i, name)| Checked {
+        id: i as u32,
+        name: name.to_string(),
+        state: match i {
+            0..3 => State::Outdated(format!("v2.{i}.0-forever")),
+            3 => State::ByHand(Some("https://www.curseforge.com/".into())),
+            5 => State::Gone,
+            _ => State::Current,
+        },
+        missing: if i == 6 { vec!["LibSomething".into()] } else { Vec::new() },
+    });
+    a.said(Said::Checked(vec![(Wow::Forever, Ok(checked.collect())), (Wow::Retail, Ok(vec![]))]));
+    page("updates", None, &a, None, "", None)?;
+    page("remove", Some(shop_view::DO + 1), &a, None, "", Some(1))?;
+    page("filter", None, &a, None, "nothing like it", None)?;
+    page("playing", None, &a, Some(Wow::Forever), "", None)?;
+    a.update(vec![(Wow::Forever, 0), (Wow::Forever, 1), (Wow::Forever, 2)]);
+    a.said(Said::Now(1));
+    page("updating", None, &a, None, "", None)?;
+    a.said(Said::Updated(vec![
+        (Wow::Forever, 0, no().map_err(|e: Error| e)),
+        (Wow::Forever, 1, Ok(())),
+        (Wow::Forever, 2, Ok(())),
+    ]));
+    page("failed", None, &a, None, "", None)?;
+    let hit = |id, name: &str| Hit { id, name: name.into(), about: "Shows what is where, and says why. ".repeat(4) };
+    a.search(Wow::Forever, "map");
+    a.said(Said::Found(
+        Wow::Forever,
+        "map".into(),
+        Ok(vec![hit(5, "Map Notes"), hit(20, "Better Map"), hit(21, "Mapper")]),
+    ));
+    page("found", Some(shop_view::DO + 1), &a, None, "map", None)?;
+    a.install(Wow::Forever, 20);
+    let plan = Plan { ids: vec![30, 20], needs: vec!["LibMap".into(), "LibSomething".into()] };
+    a.said(Said::Planned(Wow::Forever, 20, "Better Map".into(), Ok(plan)));
+    page("needs", None, &a, None, "map", None)
 }
 
 /// The widget of World of Warcraft.
