@@ -10,6 +10,7 @@ mod files;
 mod memory;
 mod net;
 mod paths;
+pub mod playing;
 mod process;
 mod progress;
 mod run;

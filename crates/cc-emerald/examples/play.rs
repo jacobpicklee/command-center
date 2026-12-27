@@ -3,7 +3,8 @@
 //! `play [seconds] [folder]`
 //!
 //! The emulator and the game come from `vendor\emerald`. The save goes into a folder of its own, in the temporary one
-//! unless another is given, so the real one is safe. Run it twice with the same folder: it goes on where it was.
+//! unless another is given, so the real one is safe. Run it twice with the same folder: it goes on where it was, and has
+//! the same three Ultra Balls from here.
 
 use cc_emerald::{HELPER, Player, helper};
 use std::path::{Path, PathBuf};
@@ -29,6 +30,7 @@ fn main() -> std::io::Result<()> {
     let started = Instant::now();
     let (sender, news) = channel();
     let player = Player::start(&std::env::current_exe()?, Arc::new(move |()| _ = sender.send(())))?;
+    player.earned(3);
     let (mut frames, mut before) = (0u32, None);
     while started.elapsed() < Duration::from_secs(seconds) {
         match news.recv_timeout(Duration::from_millis(100)) {
@@ -42,7 +44,7 @@ fn main() -> std::io::Result<()> {
         }
         let Some(frame) = player.take() else { continue };
         frames += 1;
-        let now = frame.status.map(|s| (s.doing, s.name, s.level, s.hp, s.place, s.foe));
+        let now = frame.status.map(|s| (s.doing, s.name, s.level, s.hp, s.place, s.foe, s.ultra_balls, s.given));
         if now != before || frames == 1 {
             println!("{:6.2}s  {now:?}", started.elapsed().as_secs_f32());
             before = now;

@@ -96,23 +96,28 @@ fn who(status: &Status, mut r: Rect, c: &Canvas) {
         let bold = Style::new(14.0, TEXT).bold();
         c.text(&status.name, r.take_left(c.measure(&status.name, &bold) + 1.0), bold);
         r.take_left(8.0);
-        let level = format!("Level {}", status.level);
+        let level = format!("Lv. {}", status.level);
         c.text(&level, r.take_left(c.measure(&level, &SMALL) + 1.0), SMALL);
-        r.take_left(14.0);
-        count('\u{f005}', status.caught, &mut r, c);
-        count('\u{f192}', status.balls, &mut r, c);
+        r.take_left(12.0);
+        count('\u{f091}', ACCENT, status.badges, &mut r, c);
+        count('\u{f005}', ACCENT, status.caught, &mut r, c);
+        count('\u{f192}', ACCENT, status.balls, &mut r, c);
+        if status.ultra_balls > 0 {
+            count('\u{f192}', YELLOW, status.ultra_balls, &mut r, c);
+        }
         r.take_left(2.0);
     }
     c.text(&doing(status), r, SMALL.right());
 }
 
-/// The star is for those it has caught, the other one for Poké Balls.
-fn count(glyph: char, number: u8, r: &mut Rect, c: &Canvas) {
-    c.glyph(glyph, r.take_left(13.0), 11.0, ACCENT);
+/// The cup is for badges, the star for those it has caught, the last one for Poké Balls, yellow for Ultra
+/// Balls.
+fn count(glyph: char, color: Color, number: u8, r: &mut Rect, c: &Canvas) {
+    c.glyph(glyph, r.take_left(13.0), 11.0, color);
     r.take_left(4.0);
     let number = number.to_string();
     c.text(&number, r.take_left(c.measure(&number, &SMALL) + 1.0), SMALL);
-    r.take_left(12.0);
+    r.take_left(9.0);
 }
 
 fn bars(status: &Status, mut r: Rect, c: &Canvas) {
@@ -158,12 +163,10 @@ fn doing(status: &Status) -> String {
         Doing::Player => format!("Waiting for you{there}"),
         Doing::Training => format!("Training{there}"),
         Doing::Healing => "Going to rest".into(),
-        Doing::Rival => "Looking for the rival".into(),
-        Doing::Birch => "Going back to Prof. Birch".into(),
+        Doing::Story if status.aim.is_empty() => format!("On the way{there}"),
+        Doing::Story => status.aim.clone(),
         Doing::Shopping => "Getting Poké Balls".into(),
-        Doing::Searching => format!("Looking for new Pokémon{there}"),
         Doing::Catching => format!("Catching {}, level {}", status.foe, status.foe_level),
-        Doing::Asking => "Asking Mom for pocket money".into(),
         Doing::Battle if status.foe.is_empty() => format!("Fighting{there}"),
         Doing::Battle => format!("Fighting {}, level {}", status.foe, status.foe_level),
     }
@@ -185,7 +188,7 @@ mod tests {
         assert_eq!(says(Doing::Waiting, "", ""), "Looking around");
         assert_eq!(says(Doing::Battle, "Route 101", "Wurmple"), "Fighting Wurmple, level 2");
         assert_eq!(says(Doing::Battle, "Route 101", ""), "Fighting on Route 101");
-        assert_eq!(says(Doing::Searching, "Route 102", ""), "Looking for new Pokémon on Route 102");
+        assert_eq!(says(Doing::Story, "Route 102", ""), "Off to Brawly, badge 2");
         assert_eq!(says(Doing::Catching, "Route 102", "Ralts"), "Catching Ralts, level 2");
     }
 

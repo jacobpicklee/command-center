@@ -417,7 +417,12 @@ fn emerald() -> Result<()> {
     let pixel = |i: u32| if (i % w + i / w).is_multiple_of(2) { [120, 180, 110, 255] } else { [90, 150, 80, 255] };
     let picture = Image { w, h, bgra: (0..w * h).flat_map(pixel).collect() };
     let training = Autopilot::new(Doing::Training, "Mudkip", 10, (31, 31), 49, "Route 101", ("", 0));
-    let searching = Autopilot::new(Doing::Searching, "Wwwwwwwwww", 100, (31, 31), 49, "Littleroot Town", ("", 0));
+    let mut usual = Autopilot::new(Doing::Story, "Marshtomp", 24, (73, 73), 49, "Route 116", ("", 0));
+    (usual.aim, usual.caught) = ("Down to the Seafloor Cavern".into(), 17);
+    (usual.balls, usual.ultra_balls) = (31, 12);
+    let mut story = Autopilot::new(Doing::Story, "Wwwwwwwwww", 100, (31, 31), 49, "Littleroot Town", ("", 0));
+    (story.aim, story.caught, story.balls) = ("After Team Magma on Mt. Chimney".into(), 202, 31);
+    story.ultra_balls = 99;
     let fight = Autopilot::new(Doing::Battle, "Wwwwwwwwww", 100, (123, 714), 100, "Route 101", ("Wwwwwwwwww", 100));
     let danger = Autopilot::new(Doing::Healing, "Mudkip", 10, (3, 31), 1, "Route 101", ("", 0));
     let save = |name: &str, hover, state: State, seen: bool, status: Option<&Autopilot>| {
@@ -430,7 +435,8 @@ fn emerald() -> Result<()> {
         })
     };
     save("training", None, State::Playing, true, Some(&training))?;
-    save("searching", None, State::Playing, true, Some(&searching))?;
+    save("usual", None, State::Playing, true, Some(&usual))?;
+    save("story", None, State::Playing, true, Some(&story))?;
     save("fight", Some(SWITCH), State::Playing, true, Some(&fight))?;
     save("danger", None, State::Playing, true, Some(&danger))?;
     save("starting", None, State::Playing, false, None)?;

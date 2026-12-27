@@ -2,11 +2,13 @@
 //!
 //! The emulator and the game are files that do not come with the program. Without them there is no widget.
 
+mod reward;
 #[doc(hidden)]
 pub mod view;
 
 use cc_core::{Button, Ctx, Event, Image, Input, Module, Result, System, Widget, WidgetInput, WidgetPicture, log};
 use cc_emerald::{Frame, Player};
+use reward::Reward;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -23,17 +25,28 @@ pub fn helper() -> i32 {
     let Some(files) = std::env::current_exe().ok().as_deref().and_then(Path::parent).map(PathBuf::from) else {
         return 1;
     };
-    cc_emerald::helper::run(&files, &cc_base::data_dir().join("emerald"))
+    cc_emerald::helper::run(&files, &folder())
 }
 
-/// The player has something new.
-struct News;
+fn folder() -> PathBuf {
+    cc_base::data_dir().join("emerald")
+}
+
+enum News {
+    /// The player has something new.
+    Player,
+    Reward(reward::News),
+    Nothing,
+}
 
 struct Emerald {
     ctx: Ctx,
     exe: PathBuf,
     /// `None` while nobody sees it, while it is paused, and after it failed.
     player: Option<Player>,
+    reward: Reward,
+    /// What the player was told last.
+    earned: u16,
     seen: bool,
     view: View,
     /// The newest. The widget looks here when it is drawn.
@@ -51,8 +64,16 @@ pub fn load(ctx: &Ctx) -> Result<Box<dyn Module>> {
         log!("no widget: the emulator or the game is not here");
         return Ok(Box::new(Nothing));
     }
-    let emerald =
-        Emerald { ctx: ctx.clone(), exe, player: None, seen: false, view: View::new(1.0), picture: Rc::default() };
+    let emerald = Emerald {
+        ctx: ctx.clone(),
+        exe,
+        player: None,
+        reward: Reward::new(ctx, folder().join("played.txt"), News::Reward),
+        earned: 0,
+        seen: false,
+        view: View::new(1.0),
+        picture: Rc::default(),
+    };
     emerald.show();
     Ok(Box::new(emerald))
 }
@@ -60,7 +81,18 @@ pub fn load(ctx: &Ctx) -> Result<Box<dyn Module>> {
 impl Module for Emerald {
     fn event(&mut self, event: Event) {
         match event {
-            Event::Message(m) if m.is::<News>() => self.news(),
+            Event::Message(m) => match m.downcast::<News>().map(|m| *m) {
+                Ok(News::Player) => self.news(),
+                Ok(News::Reward(news)) => {
+                    self.reward.news(news);
+                    self.tell();
+                }
+                Ok(News::Nothing) | Err(_) => {}
+            },
+            Event::Timer(reward::TIMER) => {
+                self.reward.timer(News::Reward, || News::Nothing);
+                self.tell();
+            }
             Event::Widget(ID, WidgetInput::Shown { scale }) => {
                 self.seen = true;
                 self.view.scale = scale;
@@ -86,10 +118,25 @@ impl Module for Emerald {
 impl Emerald {
     fn play(&mut self) {
         self.view.state = State::Playing;
-        let changed = self.ctx.poster().callback(|()| News);
+        let changed = self.ctx.poster().callback(|()| News::Player);
         match Player::start(&self.exe, changed) {
-            Ok(player) => self.player = Some(player),
+            Ok(player) => {
+                self.earned = self.reward.balls();
+                player.earned(self.earned);
+                self.player = Some(player);
+            }
             Err(e) => self.stopped(&format!("the emulator does not start: {e}")),
+        }
+    }
+
+    /// Only if it is something new.
+    fn tell(&mut self) {
+        let earned = self.reward.balls();
+        if let Some(player) = &self.player
+            && earned != self.earned
+        {
+            player.earned(earned);
+            self.earned = earned;
         }
     }
 
@@ -111,6 +158,9 @@ impl Emerald {
         let before = self.view.clone();
         let mut first = false;
         if let Some(Frame { picture, status }) = frame {
+            if let Some(status) = &status {
+                self.reward.given(status.given);
+            }
             let image = Arc::new(picture);
             first = self.picture.replace(Some(image.clone())).is_none();
             self.view.status = status.or(self.view.status.take());

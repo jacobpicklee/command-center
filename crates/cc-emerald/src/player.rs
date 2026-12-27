@@ -3,7 +3,7 @@
 use crate::status::{SIZE, Status};
 use crate::{FAILED, FRAME, HEIGHT, HELPER, PICTURE, WIDTH};
 use cc_base::{Callback, Image};
-use std::io::{self, BufReader, Read};
+use std::io::{self, BufReader, Read, Write};
 use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -22,7 +22,7 @@ pub struct Frame {
 /// The game, running. It ends when this is dropped, and goes on from there the next time.
 pub struct Player {
     /// Closed, it tells the helper to end.
-    _input: ChildStdin,
+    input: ChildStdin,
     news: Arc<Mutex<News>>,
 }
 
@@ -68,7 +68,13 @@ impl Player {
             changed(());
             let _ = child.wait();
         })?;
-        Ok(Player { _input: input, news })
+        Ok(Player { input, news })
+    }
+
+    /// How many Ultra Balls were earned since the game began. It gets those that it did not get yet.
+    pub fn earned(&self, balls: u16) {
+        // If the helper is gone, `ended` says so.
+        let _ = (&self.input).write_all(&balls.to_le_bytes());
     }
 
     /// The newest picture, if it was not taken yet.

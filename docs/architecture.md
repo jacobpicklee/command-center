@@ -28,7 +28,7 @@ on `cc-base`, `cc-net` and `windows`. That way each crate can be built, run and 
 | `cc-wins` | `Tracker` of taskbar windows and the order they were used in, `activate`, `minimize`, `close`, `icon` |
 | `cc-net` | `Client`: `get`, `post`, `size` and `download` over HTTPS |
 | `cc-soloist` | `Soloist`: plays Spotify on this PC |
-| `cc-play` | `Game` and everything games share: accounts, `check`, `update`, `start`. And World of Warcraft, through Battle.net |
+| `cc-play` | `Game` and everything games share: accounts, `check`, `update`, `start`. World of Warcraft, through Battle.net. And how long any game was in front |
 | `cc-discord` | `Session`: friends, new messages and servers of the Discord that runs on this PC |
 | `cc-emerald` | `Player`: a Pokemon Emerald that plays by itself, as pictures and a `Status` |
 
@@ -266,6 +266,14 @@ change together with the layout.
 - **The emulator** is mGBA as a library. It runs in a helper, the same exe started with `--emerald`, so that neither its
   35 MB nor a crash of it is ours. `helper.rs` is that side, `engine.rs` the library's C interface, and `player.rs` starts
   it. It has no sound and gets no buttons, and runs below normal priority.
+- **Ultra Balls.** Ten minutes of playing on this PC earn one. `reward.rs` in `cc-games` follows which program is in front.
+  After 30 seconds there it asks `cc_play::playing` whether it is a game: Windows keeps a list of those for its Game Mode,
+  in `HKCU\System\GameConfigStore`. One timer waits for the next ball, and none runs while nothing is played. The time is
+  in `played.txt`, and time asleep does not count.
+- **How they get there.** Over its standard input the helper hears how many were earned since the beginning, and writes
+  that number into the status, the only thing it ever writes into the game. The game takes what it did not get yet and
+  remembers the sum in its own save. So none is lost or comes twice, whatever is stopped, or put back to an older save. If
+  `played.txt` is lost, the sum in the game is where counting goes on.
 - **Pictures** come over its standard output, 30 a second at most and only when they differ, with the status before each.
   We keep only the newest. When the input ends, so does the helper, so also when we are killed.
 - **Saves** are in `saves.rs`. What the cartridge would keep is written each time the game saves. At the end the whole

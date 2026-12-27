@@ -39,7 +39,7 @@ api! {
     close: "emerald_close", fn(*mut c_void);
     run: "emerald_run", fn(*mut c_void, u32);
     picture: "emerald_picture", fn(*mut c_void, *mut u8);
-    memory: "emerald_memory", fn(*mut c_void, *mut usize) -> *const u8;
+    memory: "emerald_memory", fn(*mut c_void, *mut usize) -> *mut u8;
     save: "emerald_save", fn(*mut c_void, *mut u8, usize) -> usize;
     use_save: "emerald_use_save", fn(*mut c_void, *const u8, usize) -> bool;
     state_size: "emerald_state_size", fn(*mut c_void) -> usize;
@@ -77,10 +77,10 @@ impl Engine {
     }
 
     /// The game's work memory.
-    pub fn memory(&self) -> &[u8] {
+    pub fn memory(&mut self) -> &mut [u8] {
         let mut size = 0;
         let at = unsafe { (self.api.memory)(self.game, &mut size) };
-        if at.is_null() { &[] } else { unsafe { std::slice::from_raw_parts(at, size) } }
+        if at.is_null() { &mut [] } else { unsafe { std::slice::from_raw_parts_mut(at, size) } }
     }
 
     /// What the cartridge keeps now.

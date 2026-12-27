@@ -32,7 +32,8 @@ pub fn is_in(files: &Path) -> bool {
     files.join(LIBRARY).is_file() && files.join(GAME).is_file()
 }
 
-// Between the helper and us: one of these bytes, and what belongs to it.
+// To the helper: how many Ultra Balls were earned so far, two bytes each time that changes.
+// From the helper: one of these bytes, and what belongs to it.
 /// A status, zeros without one, and a picture.
 const FRAME: u8 = 1;
 /// Why it ends: a length and that much text.
