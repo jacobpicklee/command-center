@@ -1,4 +1,4 @@
-//! Discord on the desktop: widgets with the call, new messages and friends, and a panel to write to one of them.
+//! Discord on the desktop: widgets with new messages and friends, and a panel to write to one of them.
 //!
 //! Discord tells us everything through `cc-discord`. It does not tell when it starts, so its first window makes us
 //! connect.
@@ -10,8 +10,6 @@ pub mod notes;
 mod panel;
 #[doc(hidden)]
 pub mod talk;
-#[doc(hidden)]
-pub mod voice;
 
 use cc_core::{
     Button, Canvas, Ctx, Event, Id, Input, Module, Rect, Result, Style, System, Widget, WidgetInput, log, theme,
@@ -24,7 +22,6 @@ use std::rc::Rc;
 
 /// The app that Discord knows us as. It is public: Discord shows it to everybody who is asked.
 const APP: &str = "1586702943615324172";
-const VOICE: &str = "discord-voice";
 const NOTES: &str = "discord-messages";
 const FRIENDS: &str = "discord-friends";
 
@@ -62,7 +59,6 @@ struct Chat {
     started: bool,
     /// Discord's windows, to notice when that changes.
     windows: Vec<isize>,
-    voice: Offer<voice::View>,
     notes: Offer<notes::View>,
     friends: Offer<friends::View>,
     /// Also those who are not there.
@@ -102,7 +98,6 @@ pub fn load(ctx: &Ctx) -> Result<Box<dyn Module>> {
         tracker: None,
         started: false,
         windows: Vec::new(),
-        voice: Offer::NEW,
         notes: Offer::NEW,
         friends: Offer::NEW,
         all: false,
@@ -130,7 +125,7 @@ impl Module for Chat {
                 Ok(Msg::Windows) => self.windows_changed(),
                 Err(_) => {}
             },
-            Event::Widget(id @ (VOICE | NOTES | FRIENDS), input) => self.widget(id, input),
+            Event::Widget(id @ (NOTES | FRIENDS), input) => self.widget(id, input),
             Event::Surface(id, input) => {
                 let Some(panel) = self.panel.as_mut().filter(|panel| panel.id() == id) else { return };
                 match panel.input(input) {
@@ -157,7 +152,6 @@ impl Chat {
             }
             WidgetInput::Hidden => self.seen(id, false),
             WidgetInput::Input(Input::Click { id: at, button: Button::Left, .. }) => match id {
-                VOICE => self.click_voice(at),
                 NOTES => self.click_note(at),
                 _ => self.click_friend(at),
             },
@@ -174,7 +168,6 @@ impl Chat {
 
     fn seen(&mut self, id: &str, seen: bool) {
         match id {
-            VOICE => self.voice.seen = seen,
             NOTES => self.notes.seen = seen,
             _ => self.friends.seen = seen,
         }
@@ -216,18 +209,6 @@ impl Chat {
     fn discord_windows(&self) -> Vec<isize> {
         let windows = self.tracker.iter().flat_map(|tracker| tracker.windows());
         windows.filter(|window| cc_discord::is_discord(&window.exe)).map(|window| window.hwnd).collect()
-    }
-
-    fn click_voice(&mut self, id: Id) {
-        match id {
-            CONNECT => self.session.sign_in(),
-            // To be heard again takes both, so this ends both, as in Discord.
-            voice::MUTE if self.state.deaf => self.session.deafen(false),
-            voice::MUTE => self.session.mute(!self.state.mute),
-            voice::DEAFEN => self.session.deafen(!self.state.deaf),
-            voice::LEAVE => self.session.leave(),
-            _ => {}
-        }
     }
 
     fn click_note(&mut self, id: Id) {
@@ -283,15 +264,6 @@ impl Chat {
                 paint: Rc::new(move |c| friends::paint(&view, c)),
             });
         }
-        if let Some(view) = self.voice.change(voice::View::new(&self.state)) {
-            self.ctx.show_widget(Widget {
-                id: VOICE,
-                name: "Discord call",
-                about: "who is in it, mute and leave",
-                size: voice::SIZE,
-                paint: Rc::new(move |c| voice::paint(&view, c)),
-            });
-        }
         if let Some(view) = self.notes.change(notes::View::new(&self.state)) {
             self.ctx.show_widget(Widget {
                 id: NOTES,
@@ -319,7 +291,7 @@ impl Hint {
             Link::Off => ("Discord is not running".into(), None),
             Link::Connecting => ("Connecting…".into(), None),
             Link::LoggedOut => ("Waiting for you to sign in to Discord".into(), None),
-            Link::SignedOut => ("Shows your calls and messages here".into(), Some("Connect")),
+            Link::SignedOut => ("Shows your friends and messages here".into(), Some("Connect")),
             Link::Asking => ("Click Authorize in Discord".into(), None),
             Link::Failed(why) => (why.clone(), Some("Try again")),
         };

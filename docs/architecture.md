@@ -29,7 +29,7 @@ on `cc-base`, `cc-net` and `windows`. That way each crate can be built, run and 
 | `cc-net` | `Client`: `get`, `post`, `size` and `download` over HTTPS |
 | `cc-soloist` | `Soloist`: plays Spotify on this PC |
 | `cc-play` | `Game` and everything games share: accounts, `check`, `update`, `start`. And World of Warcraft, through Battle.net |
-| `cc-discord` | `Session`: the call and new messages of the Discord that runs on this PC |
+| `cc-discord` | `Session`: friends and new messages of the Discord that runs on this PC |
 
 ## Modules
 
@@ -225,7 +225,7 @@ or the user wants something. `model.rs` decides what each piece of news changes,
   only for its owner and the testers on its list.
 - **Any program can take the pipe's name.** So the exe behind it has to be called like a Discord before it gets a token.
 - **The token** is in Credential Manager as `command-center:discord:<account id>` and lasts about a week. It is renewed
-  only after a click: on a button of the call once half of it is over, or on **Connect** when it has ended. Discord's
+  only after a click: on a message or a friend once half of it is over, or on **Connect** when it has ended. Discord's
   greeting names the account that is signed in, so each account has its own token, and another account starts without the
   messages and friends of the one before.
 - **When Discord starts,** it does not tell. A new window of it makes us connect, with a few tries, as the pipe comes
@@ -233,8 +233,6 @@ or the user wants something. `model.rs` decides what each piece of news changes,
 - **When the user signs out of Discord,** it ends the connection with code 1000. It shows no new window and does not tell
   when somebody signs in, so we look every five seconds, for ten minutes at most. After that a button on the widget tries
   again.
-- **Mute and deafen** that a program sets are, by Discord's documentation, put back when that program goes, and cannot be
-  changed by another program meanwhile.
 - **Friends** come from Discord's Social SDK, a closed library of 10 MB that brings threads of its own and takes about
   40 MB. So it runs in a helper: the same exe, started with `--discord-friends`. `helper.rs` is that side and `sdk.rs` the
   library's C interface; `friends.rs` starts the helper and decides what its news changes. They talk in lines of JSON over
@@ -265,7 +263,7 @@ state and hears `Shown`, `Hidden` and input. If that module is turned off or fai
   ordinary window in front, even a maximized one, does not count.
 - **Games** never asks a server because its widget is visible, only after a click.
 - **Music** moves the seek bar once a second, and only while something plays and the widget or the player shows it.
-- **Discord** redraws only when the call or the messages change, and hears nothing before one of its widgets was seen.
+- **Discord** redraws only when friends or messages change, and hears nothing before one of its widgets was seen.
   Its widgets have one size each, with room for five rows, so that nothing around them moves.
 - **This PC** is a part of its own in `cc-center`. Windows does not tell how busy it is, so `cc_sys::load` is asked every
   two seconds, on a worker, and only between `Shown` and `Hidden`. Its numbers for the graphics card come from the

@@ -14,7 +14,7 @@ mod store;
 
 pub use auth::{Proof, Token, exchange};
 pub use friends::{Chat, Friend, Friends, HELPER, Said, Status};
-pub use model::{Call, Note, Person, State};
+pub use model::{Note, State};
 pub use pipe::is_discord;
 pub use session::{Link, Session};
 

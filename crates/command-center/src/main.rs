@@ -73,7 +73,7 @@ static MODULES: &[ModuleDef] = &[
     ModuleDef {
         id: "discord",
         name: "Discord",
-        about: "calls and messages on the desktop",
+        about: "friends and messages on the desktop",
         listed: true,
         parts: &[Part { name: "Discord", load: cc_chat::load }],
     },

@@ -62,7 +62,7 @@ Close the program first (`command-center --quit`). Two copies would fight over t
 | `cc-clipboard live` | Finding, pasting and deleting entries of its own, memory. With `hand`, Win+V |
 | `cc-switcher live` | Alt+Tab with real keys and the mouse, between windows of its own, memory. With `hand`, all windows. With `toggle`, unloading |
 | `cc-widgets live` | Two invented widgets: clicks, dragging, a fullscreen window, off and on, memory. With `desktop`, Win+D. With `hand`, for trying |
-| `cc-discord probe` | What Discord lets us see. **Discord asks for permission.** Only reads. With `mute`, mutes the microphone for a second |
+| `cc-discord probe` | What Discord lets us see. **Discord asks for permission.** Only reads |
 | `cc-discord reach` | Which further permissions Discord gives the app. **Discord asks up to three times.** Only reads |
 | `cc-discord friends` | Friends through the helper, and what that costs. **Discord asks for permission.** Sends nothing |
 | `cc-net memory` | Memory during downloads, against a server of its own. Opens nothing |

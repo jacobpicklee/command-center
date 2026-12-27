@@ -10,7 +10,7 @@ pub const PING: u32 = 3;
 pub const PONG: u32 = 4;
 
 const HEAD: usize = 8;
-/// The list of members of a large voice channel stays far below this.
+/// Everything Discord sends stays far below this.
 const MOST: usize = 4 * 1024 * 1024;
 
 pub fn encode(kind: u32, body: &Value) -> Vec<u8> {

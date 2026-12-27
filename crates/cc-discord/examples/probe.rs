@@ -1,8 +1,8 @@
 //! What the running Discord lets another program see. **It shows a question in Discord**, which somebody has to allow.
 //!
-//! `probe <client id> [seconds to listen] [mute]`
+//! `probe <client id> [seconds to listen]`
 //!
-//! Only reads, unless `mute` is given: then it mutes an open microphone for a second and unmutes it again.
+//! Only reads.
 //! It joins nothing and opens nothing. Prints which fields arrive and how often, never
 //! names or messages. The token is forgotten at the end.
 
@@ -12,20 +12,15 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 const SOON: Duration = Duration::from_secs(10);
-const SCOPES: [&[&str]; 3] = [
-    &["identify", "rpc", "rpc.voice.read", "rpc.voice.write", "rpc.notifications.read"],
-    &["identify", "rpc"],
-    &["identify", "rpc.voice.read"],
-];
+const SCOPES: [&[&str]; 2] = [&["identify", "rpc", "rpc.notifications.read"], &["identify", "rpc"]];
 
 fn main() -> Result<(), Error> {
     let mut args = std::env::args().skip(1);
     let Some(id) = args.next() else {
-        println!("probe <client id> [seconds to listen] [mute]");
+        println!("probe <client id> [seconds to listen]");
         return Ok(());
     };
     let seconds = args.next().and_then(|s| s.parse().ok()).unwrap_or(20);
-    let mute = args.next().is_some_and(|word| word == "mute");
 
     let mut discord = Discord::connect(&id)?;
     println!("connected, Discord says who is signed in: {}", discord.user().is_some());
@@ -35,31 +30,8 @@ fn main() -> Result<(), Error> {
     let who = discord.call("AUTHENTICATE", json!({ "access_token": token.secret() }), SOON)?;
     println!("signed in, allowed: {}", who["scopes"]);
 
-    report("GET_VOICE_SETTINGS", &discord.call("GET_VOICE_SETTINGS", json!({}), SOON));
     report("GET_GUILDS", &discord.call("GET_GUILDS", json!({}), SOON));
-    let call = discord.call("GET_SELECTED_VOICE_CHANNEL", json!({}), SOON);
-    report("GET_SELECTED_VOICE_CHANNEL", &call);
-    for event in ["NOTIFICATION_CREATE", "VOICE_CHANNEL_SELECT", "VOICE_SETTINGS_UPDATE", "VOICE_CONNECTION_STATUS"] {
-        report(&format!("subscribe {event}"), &discord.subscribe(event, json!({})).map(|_| json!("ok")));
-    }
-    if let Some(person) = call.as_ref().ok().and_then(|call| call["voice_states"].get(0)) {
-        println!("  each person: {}, voice_state {}", shape(person), shape(&person["voice_state"]));
-    }
-    match call.as_ref().ok().and_then(|call| call["id"].as_str()) {
-        Some(channel) => {
-            for event in
-                ["VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE", "SPEAKING_START", "SPEAKING_STOP"]
-            {
-                let answer = discord.subscribe(event, json!({ "channel_id": channel }));
-                report(&format!("subscribe {event}"), &answer.map(|_| json!("ok")));
-            }
-        }
-        None => println!("not in a call, so who is in it and who speaks stays untested"),
-    }
-
-    if mute {
-        try_mute(&mut discord)?;
-    }
+    report("subscribe NOTIFICATION_CREATE", &discord.subscribe("NOTIFICATION_CREATE", json!({})).map(|_| json!("ok")));
 
     println!("listening for {seconds} seconds");
     let until = Instant::now() + Duration::from_secs(seconds);
@@ -73,27 +45,6 @@ fn main() -> Result<(), Error> {
     }
     println!("done");
     Ok(())
-}
-
-/// Mutes for a second and puts it back. Never opens a microphone that was closed.
-fn try_mute(discord: &mut Discord) -> Result<(), Error> {
-    let before = discord.call("GET_VOICE_SETTINGS", json!({}), SOON)?;
-    if before["mute"] != json!(false) || before["deaf"] != json!(false) {
-        println!("mute: skipped, already muted or deafened");
-        return Ok(());
-    }
-    let muted = set_mute(discord, true);
-    std::thread::sleep(Duration::from_secs(1));
-    let back = set_mute(discord, false).or_else(|_| set_mute(discord, false));
-    println!("mute: Discord says muted = {muted:?}");
-    println!("unmute: Discord says muted = {back:?}");
-    Ok(())
-}
-
-/// Sets it, and answers what Discord reports when asked afterwards.
-fn set_mute(discord: &mut Discord, on: bool) -> Result<Value, Error> {
-    discord.call("SET_VOICE_SETTINGS", json!({ "mute": on }), SOON)?;
-    Ok(discord.call("GET_VOICE_SETTINGS", json!({}), SOON)?["mute"].take())
 }
 
 /// Asks for everything first, and for less if Discord does not hand that out.

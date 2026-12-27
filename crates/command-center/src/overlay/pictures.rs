@@ -44,7 +44,7 @@ fn view(tab: Tab, pages: Vec<Entry>) -> View {
             module("center", "Center", "notifications, quick settings"),
             module("music", "Music", "Spotify on the top bar"),
             module("games", "Games", "play and update games"),
-            module("discord", "Discord", "calls and messages on the desktop"),
+            module("discord", "Discord", "friends and messages on the desktop"),
             module("screenshots", "Screenshots", "PrtSc, with Ctrl for an area"),
             module("clipboard", "Clipboard", "what you copied, on Win+V"),
             module("switcher", "Switcher", "open windows, on Alt+Tab"),

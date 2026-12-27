@@ -13,17 +13,8 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 const SOON: Duration = Duration::from_secs(10);
-const SCOPES: [&str; 9] = [
-    "identify",
-    "rpc",
-    "rpc.voice.read",
-    "rpc.voice.write",
-    "rpc.notifications.read",
-    "messages.read",
-    "relationships.read",
-    "openid",
-    "sdk.social_layer",
-];
+const SCOPES: [&str; 7] =
+    ["identify", "rpc", "rpc.notifications.read", "messages.read", "relationships.read", "openid", "sdk.social_layer"];
 
 fn library() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vendor/discord/discord_partner_sdk.dll")

@@ -5,7 +5,7 @@ use cc_core::theme::*;
 use cc_core::{Canvas, Id, Rect, Style, TextField, measure, paragraph_height};
 use cc_discord::{Chat, Friend, Said};
 
-pub const SIZE: (f32, f32) = (360.0, 460.0);
+pub const SIZE: (f32, f32) = (crate::WIDTH, 460.0);
 pub const FIELD: Id = 1;
 pub const LIST: Id = 2;
 pub const CLOSE: Id = 3;

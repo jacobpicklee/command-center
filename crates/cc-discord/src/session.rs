@@ -3,7 +3,7 @@
 //! Discord does not tell when it starts. Whoever holds the session calls [`Session::connect`] when it may have.
 
 use crate::friends::{Friends, Helper, Social};
-use crate::model::{Call, State};
+use crate::model::State;
 use crate::signal::{Signals, wait};
 use crate::{Discord, Error, Proof, Result, Token, exchange, store};
 use cc_base::{Callback, log, no_panic};
@@ -26,20 +26,15 @@ const BETWEEN: Duration = Duration::from_secs(3);
 /// A connection that breaks sooner is not made again by itself.
 const STABLE: Duration = Duration::from_secs(30);
 
-const SCOPES: [&str; 7] = [
+const SCOPES: [&str; 5] = [
     "identify",
     "rpc",
-    "rpc.voice.read",
-    "rpc.voice.write",
     "rpc.notifications.read",
     // Friends and messages to them, in Discord's library.
     "openid",
     SOCIAL,
 ];
 const SOCIAL: &str = "sdk.social_layer";
-const ALWAYS: [&str; 3] = ["NOTIFICATION_CREATE", "VOICE_CHANNEL_SELECT", "VOICE_SETTINGS_UPDATE"];
-const IN_A_CALL: [&str; 5] =
-    ["VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE", "SPEAKING_START", "SPEAKING_STOP"];
 
 /// Nobody is signed in to Discord, or the one who was has just signed out.
 const LOGGED_OUT: i64 = 1000;
@@ -68,9 +63,7 @@ pub enum Link {
 enum Wish {
     Connect,
     SignIn,
-    Mute(bool),
-    Deaf(bool),
-    Leave,
+
     Open(String),
     /// Forgets the message at this place, if it still is this one.
     Forget(crate::Note),
@@ -132,18 +125,6 @@ impl Session {
     /// Discord may ask the user for permission.
     pub fn sign_in(&self) {
         self.wish(Wish::SignIn);
-    }
-
-    pub fn mute(&self, on: bool) {
-        self.wish(Wish::Mute(on));
-    }
-
-    pub fn deafen(&self, on: bool) {
-        self.wish(Wish::Deaf(on));
-    }
-
-    pub fn leave(&self) {
-        self.wish(Wish::Leave);
     }
 
     /// Shows a text channel in Discord.
@@ -299,12 +280,7 @@ impl Worker {
         self.belong_to(store::place(user));
         self.link(Link::Connecting);
         let Some(token) = self.enter(&mut discord, asks)? else { return Ok(()) };
-        for event in ALWAYS {
-            discord.subscribe(event, json!({}))?;
-        }
-        let settings = discord.call("GET_VOICE_SETTINGS", json!({}), SOON)?;
-        self.state.settings(&settings);
-        self.look_at_call(&mut discord)?;
+        discord.subscribe("NOTIFICATION_CREATE", json!({}))?;
         self.state.link = Link::On;
         self.befriend(&token);
         self.stay(&mut discord, token)
@@ -388,15 +364,7 @@ impl Worker {
     fn stay(&mut self, discord: &mut Discord, mut token: Token) -> Result<()> {
         loop {
             while let Ok(wish) = self.inbox.try_recv() {
-                let clicked = matches!(
-                    wish,
-                    Wish::Mute(_)
-                        | Wish::Deaf(_)
-                        | Wish::Leave
-                        | Wish::Open(_)
-                        | Wish::Chat(Some(_))
-                        | Wish::Say { .. }
-                );
+                let clicked = matches!(wish, Wish::Open(_) | Wish::Chat(Some(_)) | Wish::Say { .. });
                 match wish {
                     Wish::SignIn if !token.allows(SOCIAL) => {
                         self.ask_again = true;
@@ -410,7 +378,16 @@ impl Worker {
                         self.wanted = wanted;
                         self.befriend(&token);
                     }
-                    wish => self.grant(discord, wish)?,
+                    Wish::Open(channel) => {
+                        let what = json!({ "channel_id": channel });
+                        match discord.call("SELECT_TEXT_CHANNEL", what, SOON) {
+                            Err(error @ (Error::Refused(..) | Error::TimedOut)) => {
+                                log!("a message did not open: {error}");
+                            }
+                            answer => drop(answer?),
+                        }
+                    }
+                    wish => self.aside(&wish),
                 }
                 // The program asks servers only after a click. Somebody who uses the widget never has to sign in again.
                 if clicked && token.is_half_over() {
@@ -425,70 +402,10 @@ impl Worker {
                 }
             }
             let Some(event) = discord.wait(None)? else { continue };
-            if event.name == "VOICE_CHANNEL_SELECT" {
-                self.look_at_call(discord)?;
-                self.tell(&self.state);
-            } else if self.state.apply(&event, clock) {
+            if self.state.apply(&event, clock) {
                 self.tell(&self.state);
             }
         }
-    }
-
-    fn grant(&mut self, discord: &mut Discord, wish: Wish) -> Result<()> {
-        let answer = match &wish {
-            Wish::Mute(on) => discord.call("SET_VOICE_SETTINGS", json!({ "mute": on }), SOON),
-            Wish::Deaf(on) => discord.call("SET_VOICE_SETTINGS", json!({ "deaf": on }), SOON),
-            Wish::Leave => discord.call("SELECT_VOICE_CHANNEL", json!({ "channel_id": null }), SOON),
-            Wish::Open(channel) => discord.call("SELECT_TEXT_CHANNEL", json!({ "channel_id": channel }), SOON),
-            other => {
-                self.aside(other);
-                return Ok(());
-            }
-        };
-        let error = match answer {
-            Ok(settings) => {
-                if let Wish::Mute(_) | Wish::Deaf(_) = wish {
-                    self.state.settings(&settings);
-                }
-                None
-            }
-            Err(error @ (Error::Refused(..) | Error::TimedOut)) => {
-                log!("a click did nothing: {error}");
-                Some(error.to_string())
-            }
-            Err(error) => return Err(error),
-        };
-        self.state.error = error;
-        self.tell(&self.state);
-        Ok(())
-    }
-
-    /// Finds out which call it is now, and listens to that one. Told twice does no harm: what came in between and is
-    /// in the answer already changes nothing.
-    fn look_at_call(&mut self, discord: &mut Discord) -> Result<()> {
-        let call = Call::read(&discord.call("GET_SELECTED_VOICE_CHANNEL", json!({}), SOON)?);
-        let channel = call.as_ref().map(|call| call.channel.clone());
-        let before = self.state.call.as_ref().map(|call| call.channel.clone());
-        if channel == before {
-            return Ok(());
-        }
-        self.state.call = call;
-        if let Some(before) = before {
-            for event in IN_A_CALL {
-                unless_gone(discord.unsubscribe(event, json!({ "channel_id": before })))?;
-            }
-        }
-        if let Some(channel) = channel {
-            for event in IN_A_CALL {
-                unless_gone(discord.subscribe(event, json!({ "channel_id": channel })))?;
-            }
-            // Again, for who came before we listened.
-            let call = Call::read(&discord.call("GET_SELECTED_VOICE_CHANNEL", json!({}), SOON)?);
-            if call.as_ref().is_some_and(|call| call.channel == channel) {
-                self.state.call = call;
-            }
-        }
-        Ok(())
     }
 
     /// Starts the helper if somebody wants to see friends, and ends it if nobody does.
@@ -605,14 +522,6 @@ impl Worker {
             let (friends, chat) = (self.social.friends(), self.social.chat());
             (self.on_change)(State { friends, chat, ..state.clone() });
         }
-    }
-}
-
-/// A channel can be deleted, or left again, while we ask about it. The next `VOICE_CHANNEL_SELECT` puts it right.
-fn unless_gone(answer: Result<()>) -> Result<()> {
-    match answer {
-        Err(Error::Refused(..)) => Ok(()),
-        other => other,
     }
 }
 
