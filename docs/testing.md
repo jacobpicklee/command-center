@@ -23,7 +23,7 @@ cargo test -p cc-dock --lib -- --ignored --exact live_tests::on_the_desktop --no
 ## Pictures
 
 ```powershell
-cargo run -p cc-topbar --example shots     # also cc-dock, cc-launcher, cc-start, cc-center, cc-music, cc-games,
+cargo run -p cc-topbar --example shots     # also cc-dock, cc-launcher, cc-start, cc-center, cc-music, cc-games, cc-chat,
                                            # cc-screenshots, cc-clipboard, cc-switcher, cc-widgets
 cargo run -p cc-core --example gallery -- target\shots\gallery.png     # every drawing element once
 cargo test -p command-center               # writes the overlay's pictures
@@ -62,6 +62,9 @@ Close the program first (`command-center --quit`). Two copies would fight over t
 | `cc-clipboard live` | Finding, pasting and deleting entries of its own, memory. With `hand`, Win+V |
 | `cc-switcher live` | Alt+Tab with real keys and the mouse, between windows of its own, memory. With `hand`, all windows. With `toggle`, unloading |
 | `cc-widgets live` | Two invented widgets: clicks, dragging, a fullscreen window, off and on, memory. With `desktop`, Win+D. With `hand`, for trying |
+| `cc-discord probe` | What Discord lets us see. **Discord asks for permission.** Only reads. With `mute`, mutes the microphone for a second |
+| `cc-discord reach` | Which further permissions Discord gives the app. **Discord asks up to three times.** Only reads |
+| `cc-discord friends` | Friends through the helper, and what that costs. **Discord asks for permission.** Sends nothing |
 | `cc-net memory` | Memory during downloads, against a server of its own. Opens nothing |
 | `cc-play addons` | Which addons are installed. Only reads. With `check` or `search`, asks CurseForge. With `update` or `remove`, **it changes the real ones** |
 | `cc-play fetch` | Checking and updating a game against the real server. Opens nothing |
@@ -136,6 +139,7 @@ The small process is the guard. Always measure a release build.
 | Everything on, idle | 25 MB | 40 MB |
 | Search open with results | 30 MB | 45 MB |
 | Guard | 2 MB | 3 MB |
+| Helper for Discord friends | 40 MB | 60 MB |
 
 A build with `crash-test` can also wear the program out. It opens and closes panels 320 times in all (`open`), or
 turns modules off and on 100 times in all (`toggle`). After about a minute it quits by itself:

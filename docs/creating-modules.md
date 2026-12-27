@@ -38,7 +38,7 @@ windows = { workspace = true, features = ["Win32_System_Com"] }
 ```
 
 A module may use `cc-core` and the service crates (`cc-apps`, `cc-sys`, `cc-tray`, `cc-notify`, `cc-wins`,
-`cc-soloist`, `cc-play`, `cc-shell`), but no other module.
+`cc-soloist`, `cc-play`, `cc-discord`, `cc-shell`), but no other module.
 
 ## 2. What it looks like
 

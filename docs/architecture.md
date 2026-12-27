@@ -4,11 +4,11 @@
 
 ```
 command-center                 the exe: module list, overlay, arguments
-  ├─ cc-topbar  cc-dock  cc-launcher  cc-start  cc-center  cc-music  cc-games
+  ├─ cc-topbar  cc-dock  cc-launcher  cc-start  cc-center  cc-music  cc-games  cc-chat
   │  cc-screenshots  cc-clipboard  cc-switcher  cc-widgets             modules: UI
   │    └─ cc-core              module system, windows, drawing, config
   ├─ cc-shell                  taskbar, guard process, Win key, Alt+Tab
-  └─ cc-apps  cc-sys  cc-tray  cc-notify  cc-wins  cc-soloist  cc-play            services: no UI
+  └─ cc-apps  cc-sys  cc-tray  cc-notify  cc-wins  cc-soloist  cc-play  cc-discord            services: no UI
        ├─ cc-net               HTTPS
        └─ cc-base              small shared types, log
 ```
@@ -29,6 +29,7 @@ on `cc-base`, `cc-net` and `windows`. That way each crate can be built, run and 
 | `cc-net` | `Client`: `get`, `post`, `size` and `download` over HTTPS |
 | `cc-soloist` | `Soloist`: plays Spotify on this PC |
 | `cc-play` | `Game` and everything games share: accounts, `check`, `update`, `start`. And World of Warcraft, through Battle.net |
+| `cc-discord` | `Session`: the call and new messages of the Discord that runs on this PC |
 
 ## Modules
 
@@ -214,6 +215,44 @@ time, `shop.rs` has the page and the workers.
   another addon on the list is left out, and if a new one is there already and on no list, the update fails. Nothing
   changes while that game runs.
 
+## Discord
+
+`cc-discord` talks to Discord's own interface for other programs (RPC), over the named pipe `discord-ipc-0` to `-9`.
+Nothing in Discord is changed. `session.rs` has the one thread, which sleeps until Discord
+or the user wants something. `model.rs` decides what each piece of news changes, without Windows.
+
+- **Permission.** The user allows us once, in a question that Discord shows. An app that Discord has not approved works
+  only for its owner and the testers on its list.
+- **Any program can take the pipe's name.** So the exe behind it has to be called like a Discord before it gets a token.
+- **The token** is in Credential Manager as `command-center:discord:<account id>` and lasts about a week. It is renewed
+  only after a click: on a button of the call once half of it is over, or on **Connect** when it has ended. Discord's
+  greeting names the account that is signed in, so each account has its own token, and another account starts without the
+  messages and friends of the one before.
+- **When Discord starts,** it does not tell. A new window of it makes us connect, with a few tries, as the pipe comes
+  later than the window.
+- **When the user signs out of Discord,** it ends the connection with code 1000. It shows no new window and does not tell
+  when somebody signs in, so we look every five seconds, for ten minutes at most. After that a button on the widget tries
+  again.
+- **Mute and deafen** that a program sets are, by Discord's documentation, put back when that program goes, and cannot be
+  changed by another program meanwhile.
+- **Friends** come from Discord's Social SDK, a closed library of 10 MB that brings threads of its own and takes about
+  40 MB. So it runs in a helper: the same exe, started with `--discord-friends`. `helper.rs` is that side and `sdk.rs` the
+  library's C interface; `friends.rs` starts the helper and decides what its news changes. They talk in lines of JSON over
+  its standard input and output, and it ends when the input does, so also when we are killed.
+- **Only while wanted.** The helper runs while Discord does and the friends widget is on. It is connected to Discord's
+  servers all that time, which is the only way to hear who is there.
+- **Writing.** A message goes out only when the user presses Enter, one at a time. Discord allows an app that it has not
+  approved 100 of them in two hours. Older messages can be read only once two people have written through this app, and
+  then those of the last 72 hours. Conversations are in memory only.
+- **What came without a connection.** The library tells nothing about messages from while it was not connected. So after
+  each new connection `friends.rs` asks for the last message of every conversation, and reads those with something newer
+  than the last sign of life. This too only works for conversations that the library may read. What came while
+  command-center was not running stays unknown, as nothing is kept.
+- **Discord's rules** for the SDK: show display names, do not recolour the logo, do not store the list of friends, say
+  that a conversation is also in Discord.
+- **Messages** are what Discord itself would notify about. It does not tell when one was read elsewhere, so they stay
+  until they are clicked or cleared, or the program ends. They are kept nowhere else.
+
 ## Widgets
 
 `cc-widgets` opens a `Kind::Desktop` surface for each widget that is offered and not turned off. It draws the frame,
@@ -226,6 +265,8 @@ state and hears `Shown`, `Hidden` and input. If that module is turned off or fai
   ordinary window in front, even a maximized one, does not count.
 - **Games** never asks a server because its widget is visible, only after a click.
 - **Music** moves the seek bar once a second, and only while something plays and the widget or the player shows it.
+- **Discord** redraws only when the call or the messages change, and hears nothing before one of its widgets was seen.
+  Its widgets have one size each, with room for five rows, so that nothing around them moves.
 - **This PC** is a part of its own in `cc-center`. Windows does not tell how busy it is, so `cc_sys::load` is asked every
   two seconds, on a worker, and only between `Shown` and `Hidden`. Its numbers for the graphics card come from the
   graphics kernel (`D3DKMTQueryStatistics`), without a D3D device or performance counters.

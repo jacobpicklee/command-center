@@ -19,5 +19,8 @@ while ((Get-Process command-center -ErrorAction SilentlyContinue) -and (Get-Date
 }
 $null = New-Item -ItemType Directory -Force $to
 Copy-Item $built $exe -Force
+# Discord's library for the friends widget. It is not ours to put into the repository, see docs/development.md.
+$sdk = "$root\vendor\discord\discord_partner_sdk.dll"
+if (Test-Path $sdk) { Copy-Item $sdk $to -Force } else { 'without friends: vendor\discord\discord_partner_sdk.dll is missing' }
 Start-Process $exe
 "installed: $exe"

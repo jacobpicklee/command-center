@@ -86,8 +86,8 @@ and the defaults are used.
 | `hidden_tray_icons` | Exe names in lower case, without `.exe` |
 | `dock_pins`, `start_pins` | App ids. `cargo run -p cc-apps --example apps` lists them |
 | `[hotkeys]` `overlay`, `launcher` | Like `"Ctrl+Tab"` |
-| `[modules]` `bars`, `launcher`, `start`, `center`, `music`, `games`, `screenshots`, `clipboard`, `switcher`, `widgets` | Which modules are on |
-| `[widgets]` `off` | Widgets that are turned off: `music`, `pc`, or a game such as `clash` or `wow` |
+| `[modules]` `bars`, `launcher`, `start`, `center`, `music`, `games`, `discord`, `screenshots`, `clipboard`, `switcher`, `widgets` | Which modules are on |
+| `[widgets]` `off` | Widgets that are turned off: `music`, `pc`, `discord-voice`, `discord-messages`, `discord-friends`, or a game such as `clash` or `wow` |
 | `[[widgets.places]]` `id`, `x`, `y` | Top left corner of a widget on the desktop, in physical pixels |
 | `[music]` `soloist` | Full path of `soloist.exe`, or its name if it is on `PATH` |
 | `[[games.accounts]]` `game`, `name`, `slot` | Accounts. `slot` is the character to start with, counted from 0 |
@@ -125,3 +125,10 @@ Accounts are in Windows Credential Manager under `command-center:`. Soloist keep
   `[workspace.dependencies]`.
 - `assets/icon.svg` is the source of `assets/icon.ico`. Change both together.
 - The [rules in AGENTS.md](../AGENTS.md#rules) apply to everybody.
+
+## Discord's library
+
+The friends widget needs `discord_partner_sdk.dll` (x64, release) from Discord's Social SDK. Download the SDK for C++ from
+the [Developer Portal](https://discord.com/developers/applications), under **Social SDK** of the app, and put the file
+into `vendor\discord`. Git ignores that folder. `tools\install.ps1` copies the library next to the installed exe. Without
+it everything else works, and the widget says what is missing.

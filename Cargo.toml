@@ -25,6 +25,7 @@ cc-notify = { path = "crates/cc-notify" }
 cc-wins = { path = "crates/cc-wins" }
 cc-soloist = { path = "crates/cc-soloist" }
 cc-play = { path = "crates/cc-play" }
+cc-discord = { path = "crates/cc-discord" }
 cc-topbar = { path = "crates/cc-topbar" }
 cc-dock = { path = "crates/cc-dock" }
 cc-launcher = { path = "crates/cc-launcher" }
@@ -32,6 +33,7 @@ cc-start = { path = "crates/cc-start" }
 cc-center = { path = "crates/cc-center" }
 cc-music = { path = "crates/cc-music" }
 cc-games = { path = "crates/cc-games" }
+cc-chat = { path = "crates/cc-chat" }
 cc-screenshots = { path = "crates/cc-screenshots" }
 cc-clipboard = { path = "crates/cc-clipboard" }
 cc-switcher = { path = "crates/cc-switcher" }

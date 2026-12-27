@@ -4,6 +4,7 @@
 //! - `--quit`: end the running copy normally
 //! - `--restore`: put the Windows taskbar back, whatever state things are in
 //! - `--open ...`: used by the program itself, see `cc_apps::open_with`
+//! - `--discord-friends`: used by the program itself, see `cc_discord::helper`
 //! - `--guard ...`: used by the program itself, see `cc_shell::guard`
 #![windows_subsystem = "windows"]
 
@@ -70,6 +71,13 @@ static MODULES: &[ModuleDef] = &[
         parts: &[Part { name: "games", load: cc_games::load }],
     },
     ModuleDef {
+        id: "discord",
+        name: "Discord",
+        about: "calls and messages on the desktop",
+        listed: true,
+        parts: &[Part { name: "Discord", load: cc_chat::load }],
+    },
+    ModuleDef {
         id: "screenshots",
         name: "Screenshots",
         about: "PrtSc, with Ctrl for an area",
@@ -93,7 +101,7 @@ static MODULES: &[ModuleDef] = &[
     ModuleDef {
         id: "widgets",
         name: "Widgets",
-        about: "games, music and this PC on the desktop",
+        about: "games, music, Discord and this PC",
         listed: true,
         parts: &[Part { name: "widgets", load: cc_widgets::load }],
     },
@@ -111,6 +119,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let code = match args.first().map(String::as_str) {
         Some("--guard") => guard::run(&args),
+        Some(cc_chat::HELPER) => cc_chat::helper(),
         Some(cc_apps::OPEN) => report(cc_apps::open_from_arguments(args.get(1..).unwrap_or_default())),
         Some("--restore") => report(taskbar::restore()),
         Some("--quit") => i32::from(!windows_bits::ask_to_quit()),

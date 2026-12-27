@@ -36,6 +36,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "cc-chat"
+version = "0.1.0"
+dependencies = [
+ "cc-core",
+ "cc-discord",
+ "cc-wins",
+ "windows",
+]
+
+[[package]]
 name = "cc-clipboard"
 version = "0.1.0"
 dependencies = [
@@ -54,6 +64,16 @@ dependencies = [
  "toml 0.9.12+spec-1.1.0",
  "windows",
  "windows-numerics",
+]
+
+[[package]]
+name = "cc-discord"
+version = "0.1.0"
+dependencies = [
+ "cc-base",
+ "cc-net",
+ "serde_json",
+ "windows",
 ]
 
 [[package]]
@@ -240,6 +260,7 @@ dependencies = [
  "cc-apps",
  "cc-base",
  "cc-center",
+ "cc-chat",
  "cc-clipboard",
  "cc-core",
  "cc-dock",

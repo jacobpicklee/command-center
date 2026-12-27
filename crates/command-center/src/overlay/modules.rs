@@ -5,9 +5,9 @@ use cc_core::theme::RED;
 use cc_core::{Canvas, Id, Rect, State};
 
 /// Lower than elsewhere, so that every module fits even if all of them failed.
-pub const HEIGHT: f32 = 32.0;
+pub const HEIGHT: f32 = 29.0;
 /// More room for the reason.
-pub const FAILED: f32 = 13.0;
+pub const FAILED: f32 = 11.0;
 
 pub fn paint(v: &View, c: &Canvas, mut r: Rect) {
     header(c, &mut r, "Modules", "Each one loads and unloads on its own");
@@ -23,7 +23,7 @@ pub fn paint(v: &View, c: &Canvas, mut r: Rect) {
         c.text(m.name, top.take_left(110.0), NAME);
         c.text(m.about, top, SMALL);
         if let Some(why) = why {
-            c.text(why, Rect::new(line.x, line.y + 24.0, line.w, 20.0), SMALL.color(RED));
+            c.text(why, Rect::new(line.x, line.y + 21.0, line.w, 18.0), SMALL.color(RED));
         }
     }
 }

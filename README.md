@@ -33,10 +33,11 @@ Each one loads and unloads on its own from the overlay. With a module off, Windo
 | **Center** | Notifications with a calendar, quick settings, and everything your monitors let a PC set: brightness, colors, input, resolution and more |
 | **Music** | Plays Spotify on this PC, with a small player and the queue. Also shows what other programs play |
 | **Games** | Updates and starts games, with one account or several at once |
+| **Discord** | Shows who is in your call and who talks, with buttons to mute, deafen and leave, new messages, and which friends are online |
 | **Screenshots** | Copies pictures of the screen and saves them in your Screenshots folder |
 | **Clipboard** | Finds what you copied earlier and pastes it |
 | **Switcher** | Switches between open windows with Alt+Tab |
-| **Widgets** | Puts games, what is playing and how busy the PC is on the desktop, behind all windows |
+| **Widgets** | Puts games, Discord, what is playing and how busy the PC is on the desktop, behind all windows |
 
 Good to know:
 
@@ -55,8 +56,11 @@ Good to know:
   mouse select a window, and letting go of Alt opens it. Type to search, press 1 to 9 to jump to a window, Delete to
   close one, Esc to cancel. In fullscreen programs and admin windows you get Windows' own Alt+Tab.
 - **Widgets:** drag one by any empty part of it. It snaps to the edges and to the others, and stays there. The
-  **Widgets** page of the overlay turns each one on and off. They come from Games, Music and Center, so
+  **Widgets** page of the overlay turns each one on and off. They come from Games, Discord, Music and Center, so
   those have to be on.
+- **Discord:** click **Connect** on the widget, then **Authorize** in Discord once. Click a message to open it
+  in Discord. Click a friend to write to them. Friends need a file from Discord, see
+  [Development](docs/development.md#discords-library). Mute and deafen set here may go back when command-center ends, so look before you talk.
 - **This PC:** a widget with how full the drive with Windows and the memory are, and how busy the processor and the
   graphics card are, as an average over two seconds.
 

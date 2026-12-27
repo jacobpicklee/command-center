@@ -1,7 +1,7 @@
 # command-center, for coding agents
 
 A native Windows 11 program in Rust: an overlay plus the modules Bars, Launcher, Start, Center, Music, Games,
-Screenshots, Clipboard, Switcher and Widgets. One exe, one UI thread, about 20 MB of memory. It hides the Windows
+Discord, Screenshots, Clipboard, Switcher and Widgets. One exe, one UI thread, about 20 MB of memory. It hides the Windows
 taskbar and takes over the Win key and Alt+Tab, so a mistake here is visible to the whole desktop.
 
 Read before changing things:
@@ -31,9 +31,9 @@ installed copy is running.
 | Path | What |
 |---|---|
 | `crates/command-center` | The exe: `MODULES`, arguments, the overlay |
-| `crates/cc-topbar`, `cc-dock`, `cc-launcher`, `cc-start`, `cc-center`, `cc-music`, `cc-games`, `cc-screenshots`, `cc-clipboard`, `cc-switcher`, `cc-widgets` | The modules' UI |
+| `crates/cc-topbar`, `cc-dock`, `cc-launcher`, `cc-start`, `cc-center`, `cc-music`, `cc-games`, `cc-chat`, `cc-screenshots`, `cc-clipboard`, `cc-switcher`, `cc-widgets` | The modules' UI |
 | `crates/cc-core` | Module system, windows, drawing, theme, config, menus, text field, shortcuts |
-| `crates/cc-apps`, `cc-sys`, `cc-tray`, `cc-notify`, `cc-wins`, `cc-soloist`, `cc-play` | Services without UI |
+| `crates/cc-apps`, `cc-sys`, `cc-tray`, `cc-notify`, `cc-wins`, `cc-soloist`, `cc-play`, `cc-discord` | Services without UI |
 | `crates/cc-net` | HTTPS |
 | `crates/cc-shell` | Hiding the taskbar, the guard process, the Win key, Alt+Tab and the volume keys |
 | `crates/cc-base` | `log!`, `Image`, `Callback`, paths, `no_panic`. No UI |
