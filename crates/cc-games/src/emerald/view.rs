@@ -98,9 +98,21 @@ fn who(status: &Status, mut r: Rect, c: &Canvas) {
         r.take_left(8.0);
         let level = format!("Level {}", status.level);
         c.text(&level, r.take_left(c.measure(&level, &SMALL) + 1.0), SMALL);
-        r.take_left(16.0);
+        r.take_left(14.0);
+        count('\u{f005}', status.caught, &mut r, c);
+        count('\u{f192}', status.balls, &mut r, c);
+        r.take_left(2.0);
     }
     c.text(&doing(status), r, SMALL.right());
+}
+
+/// The star is for those it has caught, the other one for Poké Balls.
+fn count(glyph: char, number: u8, r: &mut Rect, c: &Canvas) {
+    c.glyph(glyph, r.take_left(13.0), 11.0, ACCENT);
+    r.take_left(4.0);
+    let number = number.to_string();
+    c.text(&number, r.take_left(c.measure(&number, &SMALL) + 1.0), SMALL);
+    r.take_left(12.0);
 }
 
 fn bars(status: &Status, mut r: Rect, c: &Canvas) {
@@ -145,7 +157,13 @@ fn doing(status: &Status) -> String {
         Doing::Waiting => format!("Looking around{there}"),
         Doing::Player => format!("Waiting for you{there}"),
         Doing::Training => format!("Training{there}"),
-        Doing::Healing => "Going home to rest".into(),
+        Doing::Healing => "Going to rest".into(),
+        Doing::Rival => "Looking for the rival".into(),
+        Doing::Birch => "Going back to Prof. Birch".into(),
+        Doing::Shopping => "Getting Poké Balls".into(),
+        Doing::Searching => format!("Looking for new Pokémon{there}"),
+        Doing::Catching => format!("Catching {}, level {}", status.foe, status.foe_level),
+        Doing::Asking => "Asking Mom for pocket money".into(),
         Doing::Battle if status.foe.is_empty() => format!("Fighting{there}"),
         Doing::Battle => format!("Fighting {}, level {}", status.foe, status.foe_level),
     }
@@ -167,6 +185,8 @@ mod tests {
         assert_eq!(says(Doing::Waiting, "", ""), "Looking around");
         assert_eq!(says(Doing::Battle, "Route 101", "Wurmple"), "Fighting Wurmple, level 2");
         assert_eq!(says(Doing::Battle, "Route 101", ""), "Fighting on Route 101");
+        assert_eq!(says(Doing::Searching, "Route 102", ""), "Looking for new Pokémon on Route 102");
+        assert_eq!(says(Doing::Catching, "Route 102", "Ralts"), "Catching Ralts, level 2");
     }
 
     #[test]

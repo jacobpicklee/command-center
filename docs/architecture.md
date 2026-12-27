@@ -260,7 +260,8 @@ or the user wants something. `model.rs` decides what each piece of news changes,
 ## Emerald
 
 A Pokemon game that plays by itself, in a widget. The game is a changed Emerald with an autopilot inside: it presses the
-buttons and writes what it is doing into the game's memory. `status.rs` finds that by its first four bytes.
+buttons and writes what it is doing into the game's memory. `status.rs` finds that by its first four bytes, which
+change together with the layout.
 
 - **The emulator** is mGBA as a library. It runs in a helper, the same exe started with `--emerald`, so that neither its
   35 MB nor a crash of it is ours. `helper.rs` is that side, `engine.rs` the library's C interface, and `player.rs` starts

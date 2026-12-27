@@ -1,7 +1,7 @@
 //! What the autopilot writes about itself, as `gAutopilotStatus` in the game.
 
-pub(crate) const SIZE: usize = 0x48;
-pub(crate) const MAGIC: [u8; 4] = *b"IDL2";
+pub(crate) const SIZE: usize = 0x4c;
+pub(crate) const MAGIC: [u8; 4] = *b"IDL3";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Doing {
@@ -13,6 +13,18 @@ pub enum Doing {
     /// On the way to where its Pokemon get well.
     Healing,
     Battle,
+    /// On the way to a fight that the story needs.
+    Rival,
+    /// On the way back to Prof. Birch after that.
+    Birch,
+    /// Buying Poké Balls, or on the way there.
+    Shopping,
+    /// For a Pokemon it has not caught yet.
+    Searching,
+    /// In a battle with one.
+    Catching,
+    /// Its mother, for money.
+    Asking,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -29,6 +41,9 @@ pub struct Status {
     /// Empty outside a battle.
     pub foe: String,
     pub foe_level: u8,
+    /// Different Pokemon.
+    pub caught: u8,
+    pub balls: u8,
     /// How often it has saved since the game was started.
     pub(crate) saves: u16,
 }
@@ -46,7 +61,7 @@ impl Status {
         (foe, foe_level): (&str, u8),
     ) -> Status {
         let (name, place, foe) = (name.into(), place.into(), foe.into());
-        Status { doing, name, level, hp, max_hp, progress, place, foe, foe_level, saves: 0 }
+        Status { doing, name, level, hp, max_hp, progress, place, foe, foe_level, caught: 4, balls: 7, saves: 0 }
     }
 
     /// `None` if this is something else.
@@ -62,6 +77,12 @@ impl Status {
             2 => Doing::Training,
             3 => Doing::Healing,
             4 => Doing::Battle,
+            5 => Doing::Rival,
+            6 => Doing::Birch,
+            7 => Doing::Shopping,
+            8 => Doing::Searching,
+            9 => Doing::Catching,
+            10 => Doing::Asking,
             _ => return None,
         };
         Some(Status {
@@ -74,6 +95,8 @@ impl Status {
             place: text(&from[0x30..0x48]),
             foe: text(&from[0x25..0x30]),
             foe_level: from[0x18],
+            caught: from[0x48],
+            balls: from[0x49],
             saves: short(0x12),
         })
     }
@@ -138,6 +161,8 @@ pub(crate) mod tests {
         bytes[0x12] = 2;
         bytes[0x18] = 3;
         bytes[0x19] = 49;
+        bytes[0x48] = 4;
+        bytes[0x49] = 7;
         write(&mut bytes[0x1a..0x25], "MUDKIP");
         write(&mut bytes[0x25..0x30], "HO-OH");
         write(&mut bytes[0x30..0x48], "ROUTE 101");
@@ -150,6 +175,7 @@ pub(crate) mod tests {
         assert_eq!(status.doing, Doing::Battle);
         assert_eq!((status.name.as_str(), status.level, status.progress), ("Mudkip", 10, 49));
         assert_eq!((status.hp, status.max_hp, status.saves), (20, 300, 2));
+        assert_eq!((status.caught, status.balls), (4, 7));
         assert_eq!((status.foe.as_str(), status.foe_level, status.place.as_str()), ("Ho-Oh", 3, "Route 101"));
     }
 
@@ -158,7 +184,7 @@ pub(crate) mod tests {
         assert_eq!(Status::parse(&[0; SIZE]), None);
         assert_eq!(Status::parse(&example()[..SIZE - 1]), None);
         let mut other = example();
-        other[4] = 9;
+        other[4] = 99;
         assert_eq!(Status::parse(&other), None);
     }
 
