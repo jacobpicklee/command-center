@@ -337,6 +337,18 @@ impl Canvas<'_> {
         }
     }
 
+    /// Every pixel of the bitmap `times` as large, sharp, from the top left of `r`. `times` is in physical pixels.
+    pub fn pixels(&self, bitmap: &Bitmap, r: Rect, times: u32) {
+        let on = |v: f32| (v * self.scale).round() / self.scale;
+        unsafe {
+            let size = bitmap.0.GetPixelSize();
+            let side = |n: u32| (n * times) as f32 / self.scale;
+            let to = Rect::new(on(r.x), on(r.y), side(size.width), side(size.height));
+            let mode = D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR;
+            self.gfx.target.DrawBitmap(&bitmap.0, Some(&to.d2d()), 1.0, mode, None);
+        }
+    }
+
     /// Draws with everything outside `r` cut off, also for clicks. For scrolling lists.
     pub fn clipped(&self, r: Rect, draw: impl FnOnce(&Self)) {
         /// Undone also when `draw` panics: Direct2D drops the whole picture if one is missing.

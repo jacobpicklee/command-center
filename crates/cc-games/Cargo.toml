@@ -10,11 +10,13 @@ workspace = true
 [dependencies]
 cc-base.workspace = true
 cc-core.workspace = true
+cc-emerald.workspace = true
 cc-play.workspace = true
 cc-wins.workspace = true
 
 # The examples start COM and measure the process.
 [dev-dependencies]
+cc-emerald.workspace = true
 windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_System_Com",

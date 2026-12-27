@@ -2,8 +2,9 @@
 //! draws the frame and knows nothing about what is inside. Neither has to know the other.
 
 use crate::theme::{BASE, BORDER};
-use crate::{Canvas, Id, Input};
+use crate::{Canvas, Id, Image, Input, PxRect};
 use std::rc::Rc;
+use std::sync::Arc;
 
 /// Show it with `Ctx::show_widget`, again after every change.
 #[derive(Clone)]
@@ -39,5 +40,86 @@ impl Widget {
     pub fn paint_frame(c: &Canvas) {
         c.fill(c.bounds(), Self::RADIUS, BASE);
         c.outline(c.bounds(), Self::RADIUS, BORDER);
+    }
+}
+
+/// A picture that is part of a widget and changes many times a second, as in a game. Drawing the whole widget for it
+/// costs ten times as much. Send it as `System::WidgetPicture`. What `Widget::paint` draws there has to be the same, as
+/// the widget is drawn as a whole at other times.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WidgetPicture {
+    pub id: &'static str,
+    /// Without anything see-through.
+    pub image: Arc<Image>,
+    /// Its top left in the widget, in logical pixels.
+    pub at: (f32, f32),
+    /// How many physical pixels each of its pixels is wide and high.
+    pub times: u32,
+}
+
+impl WidgetPicture {
+    /// In physical pixels, where `Canvas::pixels` draws it too.
+    pub fn area(&self, scale: f32) -> PxRect {
+        let on = |v: f32| (v * scale).round() as i32;
+        let side = |n: u32| (n * self.times) as i32;
+        PxRect { x: on(self.at.0), y: on(self.at.1), w: side(self.image.w), h: side(self.image.h) }
+    }
+
+    /// Writes it into the pixels of a surface that is `width` wide. Nothing happens if it does not fit.
+    pub fn put(&self, area: PxRect, to: &mut [u8], width: i32) {
+        let fits = area.x >= 0 && area.y >= 0 && area.w > 0 && area.x + area.w <= width;
+        let line = width as usize * 4;
+        if !fits || (area.y + area.h) as usize * line > to.len() {
+            return;
+        }
+        let (times, length) = (self.times as usize, area.w as usize * 4);
+        for (y, row) in self.image.bgra.chunks_exact(self.image.w as usize * 4).enumerate() {
+            let start = (area.y as usize + y * times) * line + area.x as usize * 4;
+            let wide = to[start..start + length].as_chunks_mut::<4>().0.chunks_exact_mut(times);
+            wide.zip(row.as_chunks::<4>().0).for_each(|(to, from)| to.fill(*from));
+            (1..times).for_each(|below| to.copy_within(start..start + length, start + below * line));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Bitmap, Rect, shot, theme};
+
+    fn picture(at: (f32, f32), times: u32) -> WidgetPicture {
+        let bgra = (0..6u8).flat_map(|i| [i * 40, 255 - i * 40, i, 255]).collect();
+        WidgetPicture { id: "test", image: Arc::new(Image { w: 3, h: 2, bgra }), at, times }
+    }
+
+    #[test]
+    fn the_same_as_painted() {
+        for (scale, times) in [(1.0, 1), (1.0, 2), (1.25, 2), (1.5, 3)] {
+            let picture = picture((3.3, 2.0), times);
+            let bitmap = Bitmap::new(&picture.image).unwrap();
+            let paint = |with: bool| {
+                let draw = |c: &Canvas| {
+                    c.fill(c.bounds(), 0.0, theme::BASE);
+                    if with {
+                        c.pixels(&bitmap, Rect::new(picture.at.0, picture.at.1, 0.0, 0.0), times);
+                    }
+                };
+                shot::render(20.0, 16.0, scale, None, draw).unwrap().0
+            };
+            let (painted, mut put) = (paint(true), paint(false));
+            assert_ne!(painted, put);
+            picture.put(picture.area(scale), &mut put.bgra, put.w as i32);
+            assert!(painted == put, "scale {scale}, {times} times");
+        }
+    }
+
+    #[test]
+    fn outside_is_nothing() {
+        let mut to = [9; 8 * 5 * 4];
+        for at in [(-1.0, 0.0), (6.0, 0.0), (0.0, 4.0)] {
+            let picture = picture(at, 1);
+            picture.put(picture.area(1.0), &mut to, 8);
+        }
+        assert_eq!(to, [9; 8 * 5 * 4]);
     }
 }

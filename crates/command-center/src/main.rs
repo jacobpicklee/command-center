@@ -5,6 +5,7 @@
 //! - `--restore`: put the Windows taskbar back, whatever state things are in
 //! - `--open ...`: used by the program itself, see `cc_apps::open_with`
 //! - `--discord-friends`: used by the program itself, see `cc_discord::helper`
+//! - `--emerald`: used by the program itself, see `cc_emerald::helper`
 //! - `--guard ...`: used by the program itself, see `cc_shell::guard`
 #![windows_subsystem = "windows"]
 
@@ -68,7 +69,10 @@ static MODULES: &[ModuleDef] = &[
         name: "Games",
         about: "play and update games",
         listed: true,
-        parts: &[Part { name: "games", load: cc_games::load }],
+        parts: &[
+            Part { name: "games", load: cc_games::load },
+            Part { name: "Emerald widget", load: cc_games::emerald::load },
+        ],
     },
     ModuleDef {
         id: "discord",
@@ -120,6 +124,7 @@ fn main() {
     let code = match args.first().map(String::as_str) {
         Some("--guard") => guard::run(&args),
         Some(cc_chat::HELPER) => cc_chat::helper(),
+        Some(cc_games::emerald::HELPER) => cc_games::emerald::helper(),
         Some(cc_apps::OPEN) => report(cc_apps::open_from_arguments(args.get(1..).unwrap_or_default())),
         Some("--restore") => report(taskbar::restore()),
         Some("--quit") => i32::from(!windows_bits::ask_to_quit()),

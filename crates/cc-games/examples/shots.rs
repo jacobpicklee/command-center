@@ -2,6 +2,8 @@
 
 use cc_core::theme::{BASE, MANTLE, RADIUS};
 use cc_core::{Bitmap, Canvas, GameAccount, Id, Image, Page, Rect, Result, TextField, Widget, shot};
+use cc_emerald::{Doing, Status as Autopilot};
+use cc_games::emerald::view as emerald_view;
 use cc_games::flow::{Effect, Flow, Look, Serial, Updated};
 use cc_games::form::{Field, Form};
 use cc_games::text::Words;
@@ -27,6 +29,7 @@ fn main() -> Result<()> {
     main_pages()?;
     crowded()?;
     forms()?;
+    emerald()?;
     wow()?;
     addons()
 }
@@ -405,4 +408,31 @@ fn forms() -> Result<()> {
         |on| View { words: WORDS, body: Body::More(More { folder: folder.clone(), installed: on, can_check: on }) };
     save("more", Some(view::OPEN_FOLDER), &more(true))?;
     save("more-off", None, &more(false))
+}
+
+/// The Emerald widget, with a pattern in place of the game.
+fn emerald() -> Result<()> {
+    use emerald_view::{SWITCH, State, View, paint};
+    let (w, h) = (cc_emerald::WIDTH, cc_emerald::HEIGHT);
+    let pixel = |i: u32| if (i % w + i / w).is_multiple_of(2) { [120, 180, 110, 255] } else { [90, 150, 80, 255] };
+    let picture = Image { w, h, bgra: (0..w * h).flat_map(pixel).collect() };
+    let training = Autopilot::new(Doing::Training, "Mudkip", 10, (31, 31), 49, "Route 101", ("", 0));
+    let fight = Autopilot::new(Doing::Battle, "Wwwwwwwwww", 100, (123, 714), 100, "Route 101", ("Wwwwwwwwww", 100));
+    let danger = Autopilot::new(Doing::Healing, "Mudkip", 10, (3, 31), 1, "Route 101", ("", 0));
+    let save = |name: &str, hover, state: State, seen: bool, status: Option<&Autopilot>| {
+        let view = View { state, status: status.cloned(), ..View::new(1.0) };
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/shots");
+        let (w, h) = view.size();
+        shot::png(&dir.join(format!("cc-games-emerald-{name}.png")), w, h, hover, shot::DESKTOP, |c| {
+            Widget::paint_frame(c);
+            paint(&view, seen.then_some(&picture), c);
+        })
+    };
+    save("training", None, State::Playing, true, Some(&training))?;
+    save("fight", Some(SWITCH), State::Playing, true, Some(&fight))?;
+    save("danger", None, State::Playing, true, Some(&danger))?;
+    save("starting", None, State::Playing, false, None)?;
+    save("paused", None, State::Paused, true, Some(&training))?;
+    let why = "C:\\Users\\Somebody\\AppData\\Local\\command-center\\emerald\\emerald.sav is not a save of this game";
+    save("stopped", None, State::Stopped(why.into()), false, None)
 }

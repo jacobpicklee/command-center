@@ -61,6 +61,9 @@ Good to know:
 - **Discord:** click **Connect** on the widget, then **Authorize** in Discord once. Click a message to open it
   in Discord. Click a friend to write to them, or a server to see its channels. Friends need a file from Discord, see
   [Development](docs/development.md#discords-library).
+- **Emerald:** a widget with a Pokémon game that plays by itself for as long as the widget can be seen, also behind other
+  windows. The button pauses it. It needs files that do not come with the program, see
+  [Development](docs/development.md#the-emerald-widgets-files).
 - **This PC:** a widget with how full the drive with Windows and the memory are, and how busy the processor and the
   graphics card are, as an average over two seconds.
 

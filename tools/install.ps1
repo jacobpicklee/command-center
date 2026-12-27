@@ -22,5 +22,8 @@ Copy-Item $built $exe -Force
 # Discord's library for the friends widget. It is not ours to put into the repository, see docs/development.md.
 $sdk = "$root\vendor\discord\discord_partner_sdk.dll"
 if (Test-Path $sdk) { Copy-Item $sdk $to -Force } else { 'without friends: vendor\discord\discord_partner_sdk.dll is missing' }
+# The emulator and the game for the Emerald widget. Neither is ours to put into the repository either.
+$game = "$root\vendor\emerald"
+if (Test-Path "$game\emerald.dll") { Copy-Item "$game\*" $to -Force } else { 'without Emerald: vendor\emerald\emerald.dll is missing' }
 Start-Process $exe
 "installed: $exe"

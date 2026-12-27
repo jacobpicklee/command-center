@@ -87,7 +87,7 @@ and the defaults are used.
 | `dock_pins`, `start_pins` | App ids. `cargo run -p cc-apps --example apps` lists them |
 | `[hotkeys]` `overlay`, `launcher` | Like `"Ctrl+Tab"` |
 | `[modules]` `bars`, `launcher`, `start`, `center`, `music`, `games`, `discord`, `screenshots`, `clipboard`, `switcher`, `widgets` | Which modules are on |
-| `[widgets]` `off` | Widgets that are turned off: `music`, `pc`, `discord-messages`, `discord-friends`, `discord-servers`, or a game such as `clash` or `wow` |
+| `[widgets]` `off` | Widgets that are turned off: `music`, `pc`, `emerald`, `discord-messages`, `discord-friends`, `discord-servers`, or a game such as `clash` or `wow` |
 | `[[widgets.places]]` `id`, `x`, `y` | Top left corner of a widget on the desktop, in physical pixels |
 | `[music]` `soloist` | Full path of `soloist.exe`, or its name if it is on `PATH` |
 | `[[games.accounts]]` `game`, `name`, `slot` | Accounts. `slot` is the character to start with, counted from 0 |
@@ -103,6 +103,7 @@ In `%LOCALAPPDATA%\command-center`:
 | `monitors.txt` | What each monitor says it can do, as asking takes seconds |
 | `soloist-volume.txt` | The volume to start Soloist with |
 | `games\wow-addons.json` | Addons of World of Warcraft: numbers of mod and file, folders, channel. Without it, the list comes from WowUp again |
+| `emerald\` | The Emerald widget: `emerald.sav` as the game saved it, `emerald.state` where it was stopped |
 | `games\<game>.json` | SHA-1, size and time of each file of a game, so that a check reads only what changed |
 
 Accounts are in Windows Credential Manager under `command-center:`. Soloist keeps its login in
@@ -132,3 +133,17 @@ The friends widget needs `discord_partner_sdk.dll` (x64, release) from Discord's
 the [Developer Portal](https://discord.com/developers/applications), under **Social SDK** of the app, and put the file
 into `vendor\discord`. Git ignores that folder. `tools\install.ps1` copies the library next to the installed exe. Without
 it everything else works, and the widget says what is missing.
+
+## The Emerald widget's files
+
+The widget needs three files in `vendor\emerald`, which Git ignores as well. `tools\install.ps1` copies them next to the
+installed exe. Without them there is no such widget.
+
+| File | What |
+|---|---|
+| `emerald.dll` | mGBA behind the few functions that `cc-emerald/src/engine.rs` lists |
+| `emerald.gba` | The changed game. Made from your own copy, never to be published |
+| `emerald.sav` | The game to begin with. It has to be past the opening, as the autopilot starts after it |
+
+To begin again, close the program and delete `%LOCALAPPDATA%\command-center\emerald`. A save of your own goes there as
+`emerald.sav`, 128 KB large.

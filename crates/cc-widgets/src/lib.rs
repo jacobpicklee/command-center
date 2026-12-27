@@ -79,6 +79,13 @@ impl Module for Widgets {
                 self.follow();
                 self.refresh_page();
             }
+            Event::System(System::WidgetPicture(picture)) => {
+                if let Some(shown) = self.shown.iter_mut().find(|s| s.widget.id == picture.id && !s.covered) {
+                    let area = picture.area(shown.surface.scale());
+                    let width = shown.surface.rect().w;
+                    shown.surface.draw_pixels(area, |to| picture.put(area, to, width));
+                }
+            }
             Event::System(System::DisplayChanged) => {
                 self.drag = None;
                 self.arrange();

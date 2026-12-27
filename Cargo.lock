@@ -89,11 +89,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "cc-emerald"
+version = "0.1.0"
+dependencies = [
+ "cc-base",
+ "windows",
+]
+
+[[package]]
 name = "cc-games"
 version = "0.1.0"
 dependencies = [
  "cc-base",
  "cc-core",
+ "cc-emerald",
  "cc-play",
  "cc-wins",
  "windows",

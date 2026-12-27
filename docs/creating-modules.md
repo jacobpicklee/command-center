@@ -38,7 +38,7 @@ windows = { workspace = true, features = ["Win32_System_Com"] }
 ```
 
 A module may use `cc-core` and the service crates (`cc-apps`, `cc-sys`, `cc-tray`, `cc-notify`, `cc-wins`,
-`cc-soloist`, `cc-play`, `cc-discord`, `cc-shell`), but no other module.
+`cc-soloist`, `cc-play`, `cc-discord`, `cc-emerald`, `cc-shell`), but no other module.
 
 ## 2. What it looks like
 
@@ -456,6 +456,9 @@ Event::Widget("space", WidgetInput::Hidden) => self.forget(),
 It is visible most of the day, so be strict. Offer it again only if it looks different. Between `Hidden` and `Shown`,
 run no timer for it and keep no bitmap. What is not clickable moves the widget, so leave some room. `Shown` has the scale
 of the monitor, for making bitmaps in the right size.
+
+If only a picture in it changes, and many times a second, broadcast `System::WidgetPicture(..)` for that instead. It
+costs a tenth. `cc-games/src/emerald` does it.
 
 **A new game.** Copy `crates/cc-play/src/clash.rs`, describe the game in it, and add it to `GAMES` in `lib.rs`.
 Accounts, updating and the pages come with it. Let the game say no more than it has to: what another game could

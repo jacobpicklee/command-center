@@ -3,9 +3,12 @@
 //!
 //! World of Warcraft is different, as Battle.net does most of it: everything about it is in `wow`.
 //!
+//! `emerald` is something else: a widget with a game that plays by itself.
+//!
 //! `flow` decides what happens next, `form` what was typed, `text` what it is called, and `view` and `widget` how it
 //! looks. None of them knows about threads or windows. `page` connects them.
 
+pub mod emerald;
 #[doc(hidden)]
 pub mod flow;
 #[doc(hidden)]

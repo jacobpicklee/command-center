@@ -26,6 +26,7 @@ cc-wins = { path = "crates/cc-wins" }
 cc-soloist = { path = "crates/cc-soloist" }
 cc-play = { path = "crates/cc-play" }
 cc-discord = { path = "crates/cc-discord" }
+cc-emerald = { path = "crates/cc-emerald" }
 cc-topbar = { path = "crates/cc-topbar" }
 cc-dock = { path = "crates/cc-dock" }
 cc-launcher = { path = "crates/cc-launcher" }

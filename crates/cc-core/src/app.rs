@@ -3,6 +3,7 @@
 use crate::queue::{self, Owner, Queued};
 use crate::{
     Canvas, Config, Hotkey, Input, Kind, Monitor, Page, PageInput, PxRect, Surface, SurfaceId, Widget, WidgetInput,
+    WidgetPicture,
 };
 use cc_base::{Callback, Image, log, no_panic};
 use std::any::Any;
@@ -75,6 +76,8 @@ pub enum System {
     PagesChanged,
     /// A widget was shown or changed.
     WidgetsChanged,
+    /// For `cc-widgets`: only this part of a widget is different.
+    WidgetPicture(WidgetPicture),
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -8,7 +8,7 @@ command-center                 the exe: module list, overlay, arguments
   │  cc-screenshots  cc-clipboard  cc-switcher  cc-widgets             modules: UI
   │    └─ cc-core              module system, windows, drawing, config
   ├─ cc-shell                  taskbar, guard process, Win key, Alt+Tab
-  └─ cc-apps  cc-sys  cc-tray  cc-notify  cc-wins  cc-soloist  cc-play  cc-discord            services: no UI
+  └─ cc-apps  cc-sys  cc-tray  cc-notify  cc-wins  cc-soloist  cc-play  cc-discord  cc-emerald  services: no UI
        ├─ cc-net               HTTPS
        └─ cc-base              small shared types, log
 ```
@@ -30,6 +30,7 @@ on `cc-base`, `cc-net` and `windows`. That way each crate can be built, run and 
 | `cc-soloist` | `Soloist`: plays Spotify on this PC |
 | `cc-play` | `Game` and everything games share: accounts, `check`, `update`, `start`. And World of Warcraft, through Battle.net |
 | `cc-discord` | `Session`: friends, new messages and servers of the Discord that runs on this PC |
+| `cc-emerald` | `Player`: a Pokemon Emerald that plays by itself, as pictures and a `Status` |
 
 ## Modules
 
@@ -256,6 +257,24 @@ or the user wants something. `model.rs` decides what each piece of news changes,
 - **Messages** are what Discord itself would notify about. It does not tell when one was read elsewhere, so they stay
   until they are clicked or cleared, or the program ends. They are kept nowhere else.
 
+## Emerald
+
+A Pokemon game that plays by itself, in a widget. The game is a changed Emerald with an autopilot inside: it presses the
+buttons and writes what it is doing into the game's memory. `status.rs` finds that by its first four bytes.
+
+- **The emulator** is mGBA as a library. It runs in a helper, the same exe started with `--emerald`, so that neither its
+  35 MB nor a crash of it is ours. `helper.rs` is that side, `engine.rs` the library's C interface, and `player.rs` starts
+  it. It has no sound and gets no buttons, and runs below normal priority.
+- **Pictures** come over its standard output, 30 a second at most and only when they differ, with the status before each.
+  We keep only the newest. When the input ends, so does the helper, so also when we are killed.
+- **Saves** are in `saves.rs`. What the cartridge would keep is written each time the game saves. At the end the whole
+  machine is kept too, so that it goes on in the middle of a fight. That state counts only with the same game and save,
+  and is deleted before it is used: if it brought the emulator down, the next start is from the save. A file that is no
+  save is never written over. A lock lets only one helper play.
+- **When it runs.** Between `Shown` and `Hidden`, unless it is paused. After it failed, only a click starts it again.
+- **Drawing.** Only the picture changes most of the time. `System::WidgetPicture` puts it right into the window's pixels,
+  at a whole multiple of its size.
+
 ## Widgets
 
 `cc-widgets` opens a `Kind::Desktop` surface for each widget that is offered and not turned off. It draws the frame,
@@ -270,6 +289,7 @@ state and hears `Shown`, `Hidden` and input. If that module is turned off or fai
 - **Music** moves the seek bar once a second, and only while something plays and the widget or the player shows it.
 - **Discord** redraws only when friends, messages or servers change, and hears nothing before one of its widgets was seen.
   Its widgets have one size each, with room for five rows, so that nothing around them moves.
+- **Emerald** is a part of its own in `cc-games`, and the only widget that moves all the time.
 - **This PC** is a part of its own in `cc-center`. Windows does not tell how busy it is, so `cc_sys::load` is asked every
   two seconds, on a worker, and only between `Shown` and `Hidden`. Its numbers for the graphics card come from the
   graphics kernel (`D3DKMTQueryStatistics`), without a D3D device or performance counters.

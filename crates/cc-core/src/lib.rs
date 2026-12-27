@@ -42,6 +42,6 @@ pub use queue::{Button, Id, Input, SurfaceId};
 pub use surface::{Edge, Kind, Surface};
 pub use theme::Color;
 pub use tip::Tip;
-pub use widget::{Widget, WidgetInput};
+pub use widget::{Widget, WidgetInput, WidgetPicture};
 pub use widgets::Look;
 pub use windows::core::Result;
