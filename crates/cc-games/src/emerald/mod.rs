@@ -6,7 +6,9 @@ mod reward;
 #[doc(hidden)]
 pub mod view;
 
-use cc_core::{Button, Ctx, Event, Image, Input, Module, Result, System, Widget, WidgetInput, WidgetPicture, log};
+use cc_core::{
+    Button, Ctx, Event, Image, Input, Module, PxRect, Result, System, Widget, WidgetInput, WidgetPicture, log,
+};
 use cc_emerald::{Frame, Player};
 use reward::Reward;
 use std::cell::RefCell;
@@ -157,16 +159,19 @@ impl Emerald {
         let (frame, ended) = (player.take(), player.ended());
         let before = self.view.clone();
         let mut first = false;
-        if let Some(Frame { picture, status }) = frame {
+        if let Some(Frame { picture: image, changed, status }) = frame {
             if let Some(status) = &status {
                 self.reward.given(status.given);
             }
-            let image = Arc::new(picture);
             first = self.picture.replace(Some(image.clone())).is_none();
             self.view.status = status.or(self.view.status.take());
             if !first && ended.is_none() && self.view == before {
                 let times = self.view.times();
-                let picture = WidgetPicture { id: ID, image, at: View::AT, times };
+                if changed.is_empty() {
+                    return;
+                }
+                let changed = PxRect::new(changed.x.into(), changed.y.into(), changed.w.into(), changed.h.into());
+                let picture = WidgetPicture { id: ID, image, at: View::AT, times, changed };
                 return self.ctx.broadcast(System::WidgetPicture(picture));
             }
         }

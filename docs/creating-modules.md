@@ -458,7 +458,7 @@ run no timer for it and keep no bitmap. What is not clickable moves the widget, 
 of the monitor, for making bitmaps in the right size.
 
 If only a picture in it changes, and many times a second, broadcast `System::WidgetPicture(..)` for that instead. It
-costs a tenth. `cc-games/src/emerald` does it.
+costs a tenth, and less if only a part of it `changed`. `cc-games/src/emerald` does it.
 
 **A new game.** Copy `crates/cc-play/src/clash.rs`, describe the game in it, and add it to `GAMES` in `lib.rs`.
 Accounts, updating and the pages come with it. Let the game say no more than it has to: what another game could

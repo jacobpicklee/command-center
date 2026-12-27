@@ -6,12 +6,16 @@
 use crate::engine::Engine;
 use crate::saves::Saves;
 use crate::status::{EARNED, SIZE, Status};
-use crate::{FAILED, FRAME, PICTURE};
+use crate::{Area, FAILED, FRAME, PICTURE};
 use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::time::{Duration, Instant};
+use windows::Win32::System::Threading::{
+    GetCurrentProcess, PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+    PROCESS_POWER_THROTTLING_STATE, ProcessPowerThrottling, SetProcessInformation,
+};
 
 /// The game makes 59.73 pictures a second. Every second one is shown.
 const FRAMES: u32 = 2;
@@ -23,6 +27,7 @@ const LAST_WORDS: Duration = Duration::from_secs(5);
 
 /// Runs until the input ends. `files` has the library and the game, and `folder` gets the save.
 pub fn run(files: &Path, folder: &Path) -> i32 {
+    save_power();
     let told = Arc::new(Told::default());
     let to = told.clone();
     let input = move || {
@@ -41,6 +46,19 @@ pub fn run(files: &Path, folder: &Path) -> i32 {
             1
         }
     }
+}
+
+/// Asks Windows for the efficient cores, and for no more speed than needed. The fast ones are for whatever is in front.
+fn save_power() {
+    let state = PROCESS_POWER_THROTTLING_STATE {
+        Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+        ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+        StateMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+    };
+    let size = size_of_val(&state) as u32;
+    // Without it the game runs all the same.
+    let _ =
+        unsafe { SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, (&raw const state).cast(), size) };
 }
 
 /// What we were told.
@@ -76,6 +94,7 @@ fn play(files: &Path, folder: &Path, told: &Told) -> Result<(), String> {
     let mut saved = None;
     let mut before: Box<Frame> = Box::new(([0; SIZE], [0; PICTURE]));
     let mut now = before.clone();
+    let mut part = Vec::new();
     let mut due = Instant::now();
     while !told.stop.load(Ordering::Relaxed) {
         engine.run(FRAMES);
@@ -86,8 +105,11 @@ fn play(files: &Path, folder: &Path, told: &Told) -> Result<(), String> {
         {
             saves.save(engine.save()).map_err(|e| format!("the game cannot be saved: {e}"))?;
         }
-        if now != before {
-            if say(&[&[FRAME], &now.0, &now.1]).is_err() {
+        let changed = Area::between(&before.1, &now.1);
+        if now.0 != before.0 || !changed.is_empty() {
+            part.clear();
+            changed.lines().for_each(|line| part.extend_from_slice(&now.1[line]));
+            if say(&[&[FRAME], &now.0, &changed.bytes(), &part]).is_err() {
                 break;
             }
             std::mem::swap(&mut now, &mut before);

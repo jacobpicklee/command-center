@@ -1,7 +1,7 @@
 //! What stays on the disk: `emerald.sav`, as the cartridge would keep it, and `emerald.state`, the whole machine when it
-//! was last stopped. The state only counts together with the game and the save it was made with.
+//! was last stopped. The state only counts together with the emulator, the game and the save it was made with.
 
-use crate::{FIRST_SAVE, GAME};
+use crate::{FIRST_SAVE, GAME, LIBRARY};
 use std::fs::{self, File, OpenOptions};
 use std::hash::{DefaultHasher, Hasher};
 use std::io::{self, Read, Write};
@@ -15,7 +15,7 @@ const STATE: &str = "emerald.state";
 const PATIENCE: Duration = Duration::from_secs(10);
 /// What the cartridge keeps. Other programs put the time behind it.
 const SAVE_SIZES: std::ops::RangeInclusive<usize> = 0x2_0000..=0x2_0000 + 16;
-/// The hashes of the game and of the save come first.
+/// The hashes of game and emulator, and of the save, come first.
 const HEAD: usize = 16;
 
 pub struct Saves {
@@ -28,11 +28,15 @@ pub struct Saves {
 }
 
 impl Saves {
-    /// `files` has the game, and maybe a save to begin with.
+    /// `files` has the game and the emulator, and maybe a save to begin with.
     pub fn open(folder: &Path, files: &Path) -> Result<Saves, String> {
         fs::create_dir_all(folder).map_err(|e| format!("no folder for the save: {e}"))?;
         let lock = lock(&folder.join("lock"), PATIENCE).map_err(|e| format!("the game is running already: {e}"))?;
-        let game = hash_file(&files.join(GAME)).map_err(|e| format!("{GAME} cannot be read: {e}"))?;
+        let mut hasher = DefaultHasher::new();
+        for name in [GAME, LIBRARY] {
+            hash_file(&files.join(name), &mut hasher).map_err(|e| format!("{name} cannot be read: {e}"))?;
+        }
+        let game = hasher.finish();
         let own = folder.join(SAVE);
         let saved = match fs::read(&own) {
             Ok(save) => save,
@@ -57,7 +61,7 @@ impl Saves {
         &self.saved
     }
 
-    /// The machine as it was stopped, if game and save are still the same. It is gone after that: if it brings the
+    /// The machine as it was stopped, if emulator, game and save are still the same. It is gone after that: if it brings the
     /// emulator down, the next start is from the save.
     pub fn take_state(&self) -> Option<Vec<u8>> {
         let path = self.folder.join(STATE);
@@ -102,13 +106,12 @@ fn lock(path: &Path, patience: Duration) -> io::Result<File> {
 }
 
 /// In pieces, as the game is 16 MB.
-fn hash_file(path: &Path) -> io::Result<u64> {
+fn hash_file(path: &Path, hasher: &mut DefaultHasher) -> io::Result<()> {
     let mut file = File::open(path)?;
-    let mut hasher = DefaultHasher::new();
     let mut piece = vec![0; 64 * 1024];
     loop {
         match file.read(&mut piece)? {
-            0 => return Ok(hasher.finish()),
+            0 => return Ok(()),
             n => hasher.write(&piece[..n]),
         }
     }
@@ -138,6 +141,7 @@ mod tests {
             let _ = fs::remove_dir_all(&root);
             fs::create_dir_all(root.join("files")).unwrap();
             fs::write(root.join("files").join(GAME), b"a game").unwrap();
+            fs::write(root.join("files").join(LIBRARY), b"an emulator").unwrap();
             Folders(root)
         }
         fn files(&self) -> PathBuf {
@@ -202,6 +206,10 @@ mod tests {
         keep();
         fs::write(folders.files().join(GAME), b"a newer game").unwrap();
         assert_eq!(folders.open().unwrap().take_state(), None, "another game");
+
+        keep();
+        fs::write(folders.files().join(LIBRARY), b"another").unwrap();
+        assert_eq!(folders.open().unwrap().take_state(), None, "another emulator");
     }
 
     #[test]

@@ -263,9 +263,11 @@ A Pokemon game that plays by itself, in a widget. The game is a changed Emerald 
 buttons and writes what it is doing into the game's memory. `status.rs` finds that by its first four bytes, which
 change together with the layout.
 
-- **The emulator** is mGBA as a library. It runs in a helper, the same exe started with `--emerald`, so that neither its
-  35 MB nor a crash of it is ours. `helper.rs` is that side, `engine.rs` the library's C interface, and `player.rs` starts
-  it. It has no sound and gets no buttons, and runs below normal priority.
+- **The emulator** is gpSP as a library, which translates the game's code into x64. It runs in a helper, the same exe
+  started with `--emerald`, so that neither its 14 MB nor a crash of it is ours. `helper.rs` is that side, `engine.rs` the
+  library's C interface, and `player.rs` starts it. It has no sound and gets no buttons. It runs below normal priority,
+  and asks Windows for the efficient cores (`PROCESS_POWER_THROTTLING_EXECUTION_SPEED`), as it also plays on one monitor
+  while there is a game on another.
 - **Ultra Balls.** Ten minutes of playing on this PC earn one. `reward.rs` in `cc-games` follows which program is in front.
   After 30 seconds there it asks `cc_play::playing` whether it is a game: Windows keeps a list of those for its Game Mode,
   in `HKCU\System\GameConfigStore`. One timer waits for the next ball, and none runs while nothing is played. The time is
@@ -275,11 +277,12 @@ change together with the layout.
   remembers the sum in its own save. So none is lost or comes twice, whatever is stopped, or put back to an older save. If
   `played.txt` is lost, the sum in the game is where counting goes on.
 - **Pictures** come over its standard output, 30 a second at most and only when they differ, with the status before each.
-  We keep only the newest. When the input ends, so does the helper, so also when we are killed.
+  Only the part that changed is sent and drawn, a third of a picture on average. We keep only the newest, and add up what
+  changed in those we missed. When the input ends, so does the helper, so also when we are killed.
 - **Saves** are in `saves.rs`. What the cartridge would keep is written each time the game saves. At the end the whole
-  machine is kept too, so that it goes on in the middle of a fight. That state counts only with the same game and save,
-  and is deleted before it is used: if it brought the emulator down, the next start is from the save. A file that is no
-  save is never written over. A lock lets only one helper play.
+  machine is kept too, so that it goes on in the middle of a fight. That state counts only with the same emulator,
+  game and save, and is deleted before it is used: if it brought the emulator down, the next start is from the save. A
+  file that is no save is never written over. A lock lets only one helper play.
 - **When it runs.** Between `Shown` and `Hidden`, unless it is paused. After it failed, only a click starts it again.
 - **Drawing.** Only the picture changes most of the time. `System::WidgetPicture` puts it right into the window's pixels,
   at a whole multiple of its size.

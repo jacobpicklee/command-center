@@ -141,7 +141,7 @@ installed exe. Without them there is no such widget.
 
 | File | What |
 |---|---|
-| `emerald.dll` | mGBA behind the few functions that `cc-emerald/src/engine.rs` lists |
+| `emerald.dll` | gpSP behind the few functions that `cc-emerald/src/engine.rs` lists |
 | `emerald.gba` | The changed game. Made from your own copy, never to be published |
 | `emerald.sav` | The game to begin with. It has to be past the opening, as the autopilot starts after it |
 

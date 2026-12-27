@@ -55,25 +55,31 @@ pub struct WidgetPicture {
     pub at: (f32, f32),
     /// How many physical pixels each of its pixels is wide and high.
     pub times: u32,
+    /// The part of the image that is not as it was the last time, in its own pixels.
+    pub changed: PxRect,
 }
 
 impl WidgetPicture {
-    /// In physical pixels, where `Canvas::pixels` draws it too.
+    /// Where the part that changed is in the widget, in physical pixels. `Canvas::pixels` draws it there too.
     pub fn area(&self, scale: f32) -> PxRect {
         let on = |v: f32| (v * scale).round() as i32;
-        let side = |n: u32| (n * self.times) as i32;
-        PxRect { x: on(self.at.0), y: on(self.at.1), w: side(self.image.w), h: side(self.image.h) }
+        let (part, times) = (self.changed, self.times as i32);
+        let (x, y) = (on(self.at.0) + part.x * times, on(self.at.1) + part.y * times);
+        PxRect { x, y, w: part.w * times, h: part.h * times }
     }
 
-    /// Writes it into the pixels of a surface that is `width` wide. Nothing happens if it does not fit.
+    /// Writes that part into the pixels of a surface that is `width` wide. Nothing happens if it does not fit.
     pub fn put(&self, area: PxRect, to: &mut [u8], width: i32) {
-        let fits = area.x >= 0 && area.y >= 0 && area.w > 0 && area.x + area.w <= width;
+        let (part, image) = (self.changed, &self.image);
+        let is_part = part.x >= 0 && part.y >= 0 && part.right() <= image.w as i32 && part.bottom() <= image.h as i32;
+        let fits = area.x >= 0 && area.y >= 0 && area.w > 0 && area.h > 0 && area.x + area.w <= width;
         let line = width as usize * 4;
-        if !fits || (area.y + area.h) as usize * line > to.len() {
+        if !is_part || !fits || (area.y + area.h) as usize * line > to.len() {
             return;
         }
         let (times, length) = (self.times as usize, area.w as usize * 4);
-        for (y, row) in self.image.bgra.chunks_exact(self.image.w as usize * 4).enumerate() {
+        let rows = image.bgra.chunks_exact(image.w as usize * 4).skip(part.y as usize).take(part.h as usize);
+        for (y, row) in rows.map(|row| &row[part.x as usize * 4..part.right() as usize * 4]).enumerate() {
             let start = (area.y as usize + y * times) * line + area.x as usize * 4;
             let wide = to[start..start + length].as_chunks_mut::<4>().0.chunks_exact_mut(times);
             wide.zip(row.as_chunks::<4>().0).for_each(|(to, from)| to.fill(*from));
@@ -89,7 +95,8 @@ mod tests {
 
     fn picture(at: (f32, f32), times: u32) -> WidgetPicture {
         let bgra = (0..6u8).flat_map(|i| [i * 40, 255 - i * 40, i, 255]).collect();
-        WidgetPicture { id: "test", image: Arc::new(Image { w: 3, h: 2, bgra }), at, times }
+        let changed = PxRect::new(0, 0, 3, 2);
+        WidgetPicture { id: "test", image: Arc::new(Image { w: 3, h: 2, bgra }), at, times, changed }
     }
 
     #[test]
@@ -110,6 +117,28 @@ mod tests {
             assert_ne!(painted, put);
             picture.put(picture.area(scale), &mut put.bgra, put.w as i32);
             assert!(painted == put, "scale {scale}, {times} times");
+        }
+    }
+
+    #[test]
+    fn only_what_changed() {
+        let mut picture = picture((1.0, 0.0), 2);
+        let mut whole = [9; 8 * 5 * 4];
+        picture.put(picture.area(1.0), &mut whole, 8);
+        picture.changed = PxRect::new(1, 1, 2, 1);
+        let mut part = [9; 8 * 5 * 4];
+        assert_eq!(picture.area(1.0), PxRect::new(3, 2, 4, 2));
+        picture.put(picture.area(1.0), &mut part, 8);
+        for (at, (part, whole)) in part.as_chunks::<4>().0.iter().zip(whole.as_chunks::<4>().0).enumerate() {
+            let inside = (3..7).contains(&(at % 8)) && (2..4).contains(&(at / 8));
+            assert_eq!(*part, if inside { *whole } else { [9; 4] }, "{at}");
+        }
+        for not_in_it in [PxRect::new(2, 0, 2, 1), PxRect::new(0, 1, 1, 2), PxRect::new(-1, 0, 1, 1), PxRect::default()]
+        {
+            picture.changed = not_in_it;
+            let before = part;
+            picture.put(picture.area(1.0), &mut part, 8);
+            assert_eq!(part, before);
         }
     }
 

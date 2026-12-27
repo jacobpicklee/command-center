@@ -1,7 +1,7 @@
 //! Our side of the helper process.
 
 use crate::status::{SIZE, Status};
-use crate::{FAILED, FRAME, HEIGHT, HELPER, PICTURE, WIDTH};
+use crate::{Area, FAILED, FRAME, HEIGHT, HELPER, PICTURE, WIDTH};
 use cc_base::{Callback, Image};
 use std::io::{self, BufReader, Read, Write};
 use std::os::windows::process::CommandExt;
@@ -14,7 +14,9 @@ const MOST_TEXT: u64 = 500;
 
 pub struct Frame {
     /// [`WIDTH`] by [`HEIGHT`].
-    pub picture: Image,
+    pub picture: Arc<Image>,
+    /// The rest is as in the frame that was taken before.
+    pub changed: Area,
     /// `None` while the game starts.
     pub status: Option<Status>,
 }
@@ -31,6 +33,18 @@ struct News {
     /// Only the newest. If we are slow, we skip some.
     frame: Option<Frame>,
     end: Option<String>,
+}
+
+impl News {
+    /// Whether there was none waiting.
+    fn add(&mut self, mut frame: Frame) -> bool {
+        let missed = self.frame.take();
+        if let Some(missed) = &missed {
+            frame.changed = frame.changed.with(missed.changed);
+        }
+        self.frame = Some(frame);
+        missed.is_none()
+    }
 }
 
 impl Player {
@@ -53,10 +67,11 @@ impl Player {
         // It ends with the helper.
         std::thread::Builder::new().name("emerald".into()).stack_size(256 * 1024).spawn(move || {
             let mut from = BufReader::new(output);
+            let mut picture = Arc::new(Image { w: WIDTH, h: HEIGHT, bgra: vec![0; PICTURE] });
             let end = loop {
-                match read(&mut from) {
+                match read(&mut from, &mut picture) {
                     Ok(Said::Frame(frame)) => {
-                        if hold(&to).frame.replace(frame).is_none() {
+                        if hold(&to).add(frame) {
                             changed(());
                         }
                     }
@@ -104,16 +119,23 @@ enum Said {
     Failed(String),
 }
 
-fn read(from: &mut impl Read) -> io::Result<Said> {
+/// `picture` is the last one, and becomes the new one.
+fn read(from: &mut impl Read, picture: &mut Arc<Image>) -> io::Result<Said> {
     let mut kind = [0];
     from.read_exact(&mut kind)?;
     match kind[0] {
         FRAME => {
             let mut status = [0; SIZE];
             from.read_exact(&mut status)?;
-            let mut bgra = vec![0; PICTURE];
-            from.read_exact(&mut bgra)?;
-            Ok(Said::Frame(Frame { picture: Image { w: WIDTH, h: HEIGHT, bgra }, status: Status::parse(&status) }))
+            let mut area = [0; 4];
+            from.read_exact(&mut area)?;
+            let changed = Area::parse(area).ok_or(io::ErrorKind::InvalidData)?;
+            if !changed.is_empty() {
+                // A copy, if the last one is still shown.
+                let bgra = &mut Arc::make_mut(picture).bgra;
+                changed.lines().try_for_each(|line| from.read_exact(&mut bgra[line]))?;
+            }
+            Ok(Said::Frame(Frame { picture: picture.clone(), changed, status: Status::parse(&status) }))
         }
         FAILED => {
             let mut length = [0; 4];
@@ -135,23 +157,47 @@ mod tests {
     fn reads_what_the_helper_says() {
         let mut said = vec![FRAME];
         said.extend(example());
+        said.extend([0, 0, 240, 160]);
         said.extend(vec![7; PICTURE]);
         said.push(FRAME);
         said.extend([0; SIZE]);
-        said.extend(vec![8; PICTURE]);
+        said.extend([238, 1, 2, 2]);
+        said.extend([8; 2 * 2 * 4]);
+        said.push(FRAME);
+        said.extend(example());
+        said.extend([0; 4]);
         said.push(FAILED);
         said.extend(3u32.to_le_bytes());
         said.extend(b"why");
         said.push(77);
         let from = &mut said.as_slice();
-        let Ok(Said::Frame(frame)) = read(from) else { panic!("a frame") };
-        assert_eq!(frame.status.map(|s| s.level), Some(10));
-        assert_eq!((frame.picture.bgra.len(), frame.picture.bgra[0]), (PICTURE, 7));
-        let Ok(Said::Frame(frame)) = read(from) else { panic!("a frame") };
-        assert_eq!(frame.status, None);
-        let Ok(Said::Failed(why)) = read(from) else { panic!("the end") };
+        let picture = &mut Arc::new(Image { w: WIDTH, h: HEIGHT, bgra: vec![0; PICTURE] });
+        let Ok(Said::Frame(first)) = read(from, picture) else { panic!("a frame") };
+        assert_eq!(first.status.as_ref().map(|s| s.level), Some(10));
+        assert!(first.picture.bgra.iter().all(|b| *b == 7));
+        let Ok(Said::Frame(second)) = read(from, picture) else { panic!("a frame") };
+        assert_eq!(second.status, None);
+        let line = crate::LINE;
+        let eights: Vec<usize> = (0..PICTURE).filter(|at| second.picture.bgra[*at] == 8).collect();
+        assert_eq!(eights, (2 * line - 8..2 * line).chain(3 * line - 8..3 * line).collect::<Vec<_>>());
+        assert!(first.picture.bgra.iter().all(|b| *b == 7), "somebody may still look at it");
+        let Ok(Said::Frame(third)) = read(from, picture) else { panic!("a frame") };
+        assert!(third.changed.is_empty() && third.picture == second.picture);
+
+        let mut news = News::default();
+        let area = second.changed;
+        assert!(news.add(second));
+        assert!(!news.add(third));
+        assert_eq!(news.frame.map(|f| f.changed), Some(area), "also what was missed");
+
+        let Ok(Said::Failed(why)) = read(from, picture) else { panic!("the end") };
         assert_eq!(why, "why");
-        assert!(read(from).is_err(), "nonsense");
-        assert!(read(from).is_err(), "nothing");
+        assert!(read(from, picture).is_err(), "nonsense");
+        assert!(read(from, picture).is_err(), "nothing");
+        let mut outside = vec![FRAME];
+        outside.extend(example());
+        outside.extend([200, 0, 100, 1]);
+        outside.extend([0; 400]);
+        assert!(read(&mut outside.as_slice(), picture).is_err());
     }
 }

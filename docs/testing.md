@@ -142,7 +142,7 @@ The small process is the guard. Always measure a release build.
 | Search open with results | 30 MB | 45 MB |
 | Guard | 2 MB | 3 MB |
 | Helper for Discord friends | 40 MB | 60 MB |
-| Helper for the Emerald widget | 35 MB | 45 MB |
+| Helper for the Emerald widget | 14 MB | 20 MB |
 
 A build with `crash-test` can also wear the program out. It opens and closes panels 320 times in all (`open`), or
 turns modules off and on 100 times in all (`toggle`). After about a minute it quits by itself:
