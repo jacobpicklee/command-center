@@ -33,7 +33,7 @@ Each one loads and unloads on its own from the overlay. With a module off, Windo
 | **Center** | Notifications with a calendar, quick settings, and everything your monitors let a PC set: brightness, colors, input, resolution and more |
 | **Music** | Plays Spotify on this PC, with a small player and the queue. Also shows what other programs play |
 | **Games** | Updates and starts games, with one account or several at once |
-| **Discord** | Shows new messages and which friends are online, and lets you write to them |
+| **Discord** | Shows new messages and which friends are online, lets you write to them, and opens the channels of your servers |
 | **Screenshots** | Copies pictures of the screen and saves them in your Screenshots folder |
 | **Clipboard** | Finds what you copied earlier and pastes it |
 | **Switcher** | Switches between open windows with Alt+Tab |
@@ -59,7 +59,7 @@ Good to know:
   **Widgets** page of the overlay turns each one on and off. They come from Games, Discord, Music and Center, so
   those have to be on.
 - **Discord:** click **Connect** on the widget, then **Authorize** in Discord once. Click a message to open it
-  in Discord. Click a friend to write to them. Friends need a file from Discord, see
+  in Discord. Click a friend to write to them, or a server to see its channels. Friends need a file from Discord, see
   [Development](docs/development.md#discords-library).
 - **This PC:** a widget with how full the drive with Windows and the memory are, and how busy the processor and the
   graphics card are, as an average over two seconds.

@@ -1,6 +1,6 @@
 //! Friends and who of them is there. Plain data in, pixels out.
 
-use crate::{HEAD, Hint, PAD_X, PAD_Y, WIDTH, head, initial, nothing};
+use crate::{HEAD, Hint, PAD_X, PAD_Y, WIDTH, head, initial, nothing, part};
 use cc_core::theme::*;
 use cc_core::{Canvas, Id, Rect, Style};
 use cc_discord::{Friend, Friends, Link, State, Status};
@@ -46,12 +46,6 @@ impl View {
     pub fn friend(&self, id: Id) -> Option<&Friend> {
         self.friends.get(id.checked_sub(FRIEND)? as usize)
     }
-
-    /// Which rows are on the screen, if not all are.
-    fn part(&self) -> Option<String> {
-        let all = self.friends.len();
-        (all > MOST).then(|| format!("{}–{} of {all}", self.top + 1, self.top + MOST))
-    }
 }
 
 fn hint(state: &State) -> Option<Hint> {
@@ -80,7 +74,7 @@ pub fn paint(view: &View, c: &Canvas) {
         let words = if view.open { "Hide offline".into() } else { format!("Show {} offline", view.offline) };
         c.link(OFFLINE, bottom, &words);
     }
-    if let Some(part) = view.part() {
+    if let Some(part) = part(view.top, MOST, view.friends.len()) {
         c.text(&part, bottom, Style::new(11.5, OVERLAY1));
     }
     if view.friends.is_empty() {
@@ -181,11 +175,11 @@ mod tests {
     #[test]
     fn many_friends_scroll_and_keep_their_ids() {
         let view = View::new(&state(30, 0), false, 28);
-        assert_eq!((view.top, view.part().as_deref()), (25, Some("26–30 of 30")));
+        assert_eq!((view.top, part(view.top, MOST, 30).as_deref()), (25, Some("26–30 of 30")));
         let ids = ids(&view);
         assert_eq!((ids.len(), ids[0]), (MOST, FRIEND + 25));
         assert_eq!(view.friend(ids[0]).unwrap().name, "F25");
-        assert_eq!(View::new(&state(MOST, 0), false, 1).part(), None);
+        assert_eq!(part(0, MOST, MOST), None);
     }
 
     #[test]

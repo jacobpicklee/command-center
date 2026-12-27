@@ -87,7 +87,7 @@ and the defaults are used.
 | `dock_pins`, `start_pins` | App ids. `cargo run -p cc-apps --example apps` lists them |
 | `[hotkeys]` `overlay`, `launcher` | Like `"Ctrl+Tab"` |
 | `[modules]` `bars`, `launcher`, `start`, `center`, `music`, `games`, `discord`, `screenshots`, `clipboard`, `switcher`, `widgets` | Which modules are on |
-| `[widgets]` `off` | Widgets that are turned off: `music`, `pc`, `discord-messages`, `discord-friends`, or a game such as `clash` or `wow` |
+| `[widgets]` `off` | Widgets that are turned off: `music`, `pc`, `discord-messages`, `discord-friends`, `discord-servers`, or a game such as `clash` or `wow` |
 | `[[widgets.places]]` `id`, `x`, `y` | Top left corner of a widget on the desktop, in physical pixels |
 | `[music]` `soloist` | Full path of `soloist.exe`, or its name if it is on `PATH` |
 | `[[games.accounts]]` `game`, `name`, `slot` | Accounts. `slot` is the character to start with, counted from 0 |

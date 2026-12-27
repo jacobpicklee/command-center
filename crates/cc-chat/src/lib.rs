@@ -1,4 +1,4 @@
-//! Discord on the desktop: widgets with new messages and friends, and a panel to write to one of them.
+//! Discord on the desktop: widgets with new messages, friends and servers, and a panel to write to one of them.
 //!
 //! Discord tells us everything through `cc-discord`. It does not tell when it starts, so its first window makes us
 //! connect.
@@ -8,6 +8,8 @@ pub mod friends;
 #[doc(hidden)]
 pub mod notes;
 mod panel;
+#[doc(hidden)]
+pub mod servers;
 #[doc(hidden)]
 pub mod talk;
 
@@ -24,6 +26,7 @@ use std::rc::Rc;
 const APP: &str = "1586702943615324172";
 const NOTES: &str = "discord-messages";
 const FRIENDS: &str = "discord-friends";
+const SERVERS: &str = "discord-servers";
 
 /// The argument that makes this program the helper for friends, which [`helper`] then is.
 pub use cc_discord::HELPER;
@@ -61,12 +64,29 @@ struct Chat {
     windows: Vec<isize>,
     notes: Offer<notes::View>,
     friends: Offer<friends::View>,
+    servers: Offer<servers::View>,
     /// Also those who are not there.
     all: bool,
-    top: usize,
-    /// Parts of a wheel notch not used yet.
-    wheel: f32,
+    friends_at: Scroll,
+    servers_at: Scroll,
     panel: Option<Panel>,
+}
+
+/// How far a list is scrolled.
+#[derive(Default)]
+struct Scroll {
+    top: usize,
+    /// Parts of a row not used yet.
+    rest: f32,
+}
+
+impl Scroll {
+    fn turn(&mut self, delta: f32) {
+        self.rest -= delta;
+        let rows = self.rest.trunc();
+        self.rest -= rows;
+        self.top = self.top.saturating_add_signed(rows as isize);
+    }
 }
 
 /// What a widget shows, and whether anybody can see it.
@@ -100,9 +120,10 @@ pub fn load(ctx: &Ctx) -> Result<Box<dyn Module>> {
         windows: Vec::new(),
         notes: Offer::NEW,
         friends: Offer::NEW,
+        servers: Offer::NEW,
         all: false,
-        top: 0,
-        wheel: 0.0,
+        friends_at: Scroll::default(),
+        servers_at: Scroll::default(),
         panel: None,
     };
     chat.show();
@@ -125,7 +146,7 @@ impl Module for Chat {
                 Ok(Msg::Windows) => self.windows_changed(),
                 Err(_) => {}
             },
-            Event::Widget(id @ (NOTES | FRIENDS), input) => self.widget(id, input),
+            Event::Widget(id @ (NOTES | FRIENDS | SERVERS), input) => self.widget(id, input),
             Event::Surface(id, input) => {
                 let Some(panel) = self.panel.as_mut().filter(|panel| panel.id() == id) else { return };
                 match panel.input(input) {
@@ -153,13 +174,16 @@ impl Chat {
             WidgetInput::Hidden => self.seen(id, false),
             WidgetInput::Input(Input::Click { id: at, button: Button::Left, .. }) => match id {
                 NOTES => self.click_note(at),
+                SERVERS => self.click_server(at),
                 _ => self.click_friend(at),
             },
-            WidgetInput::Input(Input::Wheel { delta, .. }) if id == FRIENDS => {
-                self.wheel -= delta;
-                let rows = self.wheel.trunc();
-                self.wheel -= rows;
-                self.top = self.top.saturating_add_signed(rows as isize);
+            WidgetInput::Input(Input::Wheel { delta, .. }) => {
+                match id {
+                    FRIENDS => self.friends_at.turn(delta),
+                    // There can be hundreds of channels.
+                    SERVERS => self.servers_at.turn(delta * 3.0),
+                    _ => return,
+                }
                 self.show();
             }
             WidgetInput::Input(_) => {}
@@ -169,6 +193,7 @@ impl Chat {
     fn seen(&mut self, id: &str, seen: bool) {
         match id {
             NOTES => self.notes.seen = seen,
+            SERVERS => self.servers.seen = seen,
             _ => self.friends.seen = seen,
         }
     }
@@ -221,10 +246,35 @@ impl Chat {
                 let Some(note) = row else { return };
                 self.session.open(&note.channel);
                 self.session.forget(note);
-                if let Some(window) = self.windows.first() {
-                    cc_wins::activate(*window);
+                self.to_discord();
+            }
+        }
+    }
+
+    fn click_server(&mut self, id: Id) {
+        match id {
+            CONNECT => self.session.sign_in(),
+            servers::BACK => {
+                self.servers_at = Scroll::default();
+                self.session.server(None);
+            }
+            _ => {
+                let Some(view) = &self.servers.shown else { return };
+                let Some(place) = view.place(id) else { return };
+                if view.inside {
+                    self.session.open(&place.id);
+                    self.to_discord();
+                } else {
+                    self.session.server(Some(&place.id));
+                    self.servers_at = Scroll::default();
                 }
             }
+        }
+    }
+
+    fn to_discord(&self) {
+        if let Some(window) = self.windows.first() {
+            cc_wins::activate(*window);
         }
     }
 
@@ -233,7 +283,7 @@ impl Chat {
             CONNECT => self.session.sign_in(),
             friends::OFFLINE => {
                 self.all = !self.all;
-                self.top = 0;
+                self.friends_at = Scroll::default();
                 self.show();
             }
             _ => {
@@ -253,8 +303,19 @@ impl Chat {
     }
 
     fn show(&mut self) {
-        let view = friends::View::new(&self.state, self.all, self.top);
-        self.top = view.top;
+        let view = servers::View::new(&self.state, self.servers_at.top);
+        self.servers_at.top = view.top;
+        if let Some(view) = self.servers.change(view) {
+            self.ctx.show_widget(Widget {
+                id: SERVERS,
+                name: "Discord servers",
+                about: "opens a channel in Discord",
+                size: servers::SIZE,
+                paint: Rc::new(move |c| servers::paint(&view, c)),
+            });
+        }
+        let view = friends::View::new(&self.state, self.all, self.friends_at.top);
+        self.friends_at.top = view.top;
         if let Some(view) = self.friends.change(view) {
             self.ctx.show_widget(Widget {
                 id: FRIENDS,
@@ -332,9 +393,16 @@ pub(crate) fn head(title: &str, r: &mut Rect, c: &Canvas) {
     c.text(title, *r, Style::new(14.0, theme::TEXT).bold());
 }
 
+/// Which rows of a list are on the screen, if not all are.
+pub(crate) fn part(top: usize, most: usize, all: usize) -> Option<String> {
+    (all > most).then(|| format!("{}–{} of {all}", top + 1, top + most))
+}
+
 /// Why there is nothing else to see.
 pub(crate) fn nothing(text: &str, r: Rect, c: &Canvas) {
-    c.text(text, r, Style::new(12.5, theme::SUBTEXT0).center());
+    let style = Style::new(12.5, theme::SUBTEXT0).center();
+    let h = cc_core::paragraph_height(text, r.w, &style, 3);
+    c.paragraph(text, r.center(r.w, h), style, 3);
 }
 
 /// The first letter of a name, as pictures of people would have to come from a server.
@@ -356,6 +424,17 @@ mod tests {
         offer.seen = true;
         assert_eq!(offer.change(2), Some(2));
         assert_eq!(offer.change(2), None);
+    }
+
+    #[test]
+    fn small_turns_of_the_wheel_add_up() {
+        let mut scroll = Scroll::default();
+        scroll.turn(-0.5);
+        assert_eq!(scroll.top, 0);
+        scroll.turn(-0.5);
+        assert_eq!(scroll.top, 1);
+        scroll.turn(5.0);
+        assert_eq!(scroll.top, 0);
     }
 
     #[test]

@@ -1,8 +1,8 @@
 //! Pictures of every state in `target/shots/chat-*.png`, with invented people: `cargo run -p cc-chat --example shots`
 
-use cc_chat::{friends, notes, talk};
+use cc_chat::{friends, notes, servers, talk};
 use cc_core::{Canvas, Id, Result, TextField, Widget, shot};
-use cc_discord::{Chat, Friend, Friends, Link, Note, Said, State, Status};
+use cc_discord::{Channels, Chat, Friend, Friends, Link, Note, Place, Said, State, Status};
 use std::path::Path;
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 
@@ -28,6 +28,23 @@ fn main() -> Result<()> {
     draw_friends("friends-many", None, true, &State { friends: lots, ..on() })?;
     draw_friends("friends-none", None, false, &State { friends: Friends::On(Vec::new()), ..on() })?;
     draw_friends("friends-allow", None, false, &State { friends: Friends::NotAllowed, ..on() })?;
+
+    let places = |names: &[&str]| -> Vec<Place> {
+        names.iter().enumerate().map(|(n, name)| Place { id: n.to_string(), name: (*name).into() }).collect()
+    };
+    let servers = places(&["Book Club", "Garden", "The Society for Very Long Names of Servers and Other Things"]);
+    let list =
+        places(&["announcements", "🎉-party", "general", "a-channel-with-quite-a-long-name-for-this-place", "x", "y"]);
+    let channels = |list, loading, error| {
+        let channels = Some(Channels { server: "1".into(), list, loading, error });
+        State { servers: servers.clone(), channels, ..on() }
+    };
+    let refused = Some("Discord refused: no permission to do this here (4003)".into());
+    draw_servers("servers", Some(servers::PLACE + 1), &State { servers: servers.clone(), ..on() })?;
+    draw_servers("servers-inside", Some(servers::BACK), &channels(list, false, None))?;
+    draw_servers("servers-loading", None, &channels(Vec::new(), true, None))?;
+    draw_servers("servers-refused", None, &channels(Vec::new(), false, refused))?;
+    draw_servers("servers-none", None, &on())?;
 
     let texts = [
         "are you coming?",
@@ -68,6 +85,11 @@ fn friend(n: usize, name: &str) -> Friend {
 fn draw_friends(name: &str, hover: Option<Id>, all: bool, state: &State) -> Result<()> {
     let view = friends::View::new(state, all, 0);
     picture(name, hover, friends::SIZE, |c| friends::paint(&view, c))
+}
+
+fn draw_servers(name: &str, hover: Option<Id>, state: &State) -> Result<()> {
+    let view = servers::View::new(state, 0);
+    picture(name, hover, servers::SIZE, |c| servers::paint(&view, c))
 }
 
 fn draw_talk(name: &str, text: &str, hover: Option<Id>, chat: &Chat) -> Result<()> {

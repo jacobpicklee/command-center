@@ -29,7 +29,7 @@ on `cc-base`, `cc-net` and `windows`. That way each crate can be built, run and 
 | `cc-net` | `Client`: `get`, `post`, `size` and `download` over HTTPS |
 | `cc-soloist` | `Soloist`: plays Spotify on this PC |
 | `cc-play` | `Game` and everything games share: accounts, `check`, `update`, `start`. And World of Warcraft, through Battle.net |
-| `cc-discord` | `Session`: friends and new messages of the Discord that runs on this PC |
+| `cc-discord` | `Session`: friends, new messages and servers of the Discord that runs on this PC |
 
 ## Modules
 
@@ -225,11 +225,13 @@ or the user wants something. `model.rs` decides what each piece of news changes,
   only for its owner and the testers on its list.
 - **Any program can take the pipe's name.** So the exe behind it has to be called like a Discord before it gets a token.
 - **The token** is in Credential Manager as `command-center:discord:<account id>` and lasts about a week. It is renewed
-  only after a click: on a message or a friend once half of it is over, or on **Connect** when it has ended. Discord's
+  only after a click: on a message, a friend or a server once half of it is over, or on **Connect** when it has ended. Discord's
   greeting names the account that is signed in, so each account has its own token, and another account starts without the
   messages and friends of the one before.
 - **When Discord starts,** it does not tell. A new window of it makes us connect, with a few tries, as the pipe comes
   later than the window.
+- **Discord greets an app about once in 30 seconds.** Another connection of ours before that waits, or times out and is
+  tried again. So coming back can take half a minute, and so can an example that runs next to the installed copy.
 - **When the user signs out of Discord,** it ends the connection with code 1000. It shows no new window and does not tell
   when somebody signs in, so we look every five seconds, for ten minutes at most. After that a button on the widget tries
   again.
@@ -246,6 +248,9 @@ or the user wants something. `model.rs` decides what each piece of news changes,
   each new connection `friends.rs` asks for the last message of every conversation, and reads those with something newer
   than the last sign of life. This too only works for conversations that the library may read. What came while
   command-center was not running stays unknown, as nothing is kept.
+- **Servers** come over RPC, with nothing but id and name. Discord tells neither the order nor the categories of
+  channels, nor what is unread, so both lists are sorted by name. Channels are asked for when their server is clicked,
+  which takes Discord up to a second. Only those to read are shown: opening a voice channel would join the call.
 - **Discord's rules** for the SDK: show display names, do not recolour the logo, do not store the list of friends, say
   that a conversation is also in Discord.
 - **Messages** are what Discord itself would notify about. It does not tell when one was read elsewhere, so they stay
@@ -263,7 +268,7 @@ state and hears `Shown`, `Hidden` and input. If that module is turned off or fai
   ordinary window in front, even a maximized one, does not count.
 - **Games** never asks a server because its widget is visible, only after a click.
 - **Music** moves the seek bar once a second, and only while something plays and the widget or the player shows it.
-- **Discord** redraws only when friends or messages change, and hears nothing before one of its widgets was seen.
+- **Discord** redraws only when friends, messages or servers change, and hears nothing before one of its widgets was seen.
   Its widgets have one size each, with room for five rows, so that nothing around them moves.
 - **This PC** is a part of its own in `cc-center`. Windows does not tell how busy it is, so `cc_sys::load` is asked every
   two seconds, on a worker, and only between `Shown` and `Hidden`. Its numbers for the graphics card come from the

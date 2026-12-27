@@ -6,6 +6,8 @@ use serde_json::Value;
 
 /// More messages than this push out the oldest.
 const MOST_NOTES: usize = 20;
+/// Discord itself allows 200 servers, and 500 channels in each.
+const MOST_PLACES: usize = 500;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct State {
@@ -15,6 +17,25 @@ pub struct State {
     pub notes: Vec<Note>,
     pub friends: Friends,
     pub chat: Option<Chat>,
+    /// By name, as Discord does not tell in which order it shows them.
+    pub servers: Vec<Place>,
+    pub channels: Option<Channels>,
+}
+
+/// A server, or a channel to read in one.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Place {
+    pub id: String,
+    pub name: String,
+}
+
+/// Those of the server that is open.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Channels {
+    pub server: String,
+    pub list: Vec<Place>,
+    pub loading: bool,
+    pub error: Option<String>,
 }
 
 /// Something Discord told the user about: a message to them, or one that mentions them.
@@ -29,7 +50,14 @@ pub struct Note {
 
 impl Default for State {
     fn default() -> State {
-        State { link: Link::Off, notes: Vec::new(), friends: Friends::Off, chat: None }
+        State {
+            link: Link::Off,
+            notes: Vec::new(),
+            friends: Friends::Off,
+            chat: None,
+            servers: Vec::new(),
+            channels: None,
+        }
     }
 }
 
@@ -48,6 +76,30 @@ impl State {
             _ => false,
         }
     }
+}
+
+/// From the answer to `GET_GUILDS`.
+pub(crate) fn servers(answer: &Value) -> Vec<Place> {
+    places(&answer["guilds"], |_| true)
+}
+
+/// From the answer to `GET_CHANNELS`, without categories, voice and forums.
+pub(crate) fn channels(answer: &Value) -> Vec<Place> {
+    const TEXT: i64 = 0;
+    const NEWS: i64 = 5;
+    places(&answer["channels"], |one| matches!(one["type"].as_i64(), Some(TEXT | NEWS)))
+}
+
+fn places(list: &Value, wanted: fn(&Value) -> bool) -> Vec<Place> {
+    let place = |one: &Value| Some(Place { id: id(&one["id"])?, name: line(&one["name"], 80) });
+    let mut places: Vec<Place> =
+        list.as_array().into_iter().flatten().filter(|one| wanted(one)).filter_map(place).take(MOST_PLACES).collect();
+    // Many names start with a picture.
+    places.sort_by_cached_key(|place| {
+        let name = place.name.trim_start_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+        (name, place.id.clone())
+    });
+    places
 }
 
 /// Discord's ids are numbers, written as text. They go back to Discord, so nothing else is let through.

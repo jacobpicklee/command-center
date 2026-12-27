@@ -3,7 +3,7 @@
 //! Discord does not tell when it starts. Whoever holds the session calls [`Session::connect`] when it may have.
 
 use crate::friends::{Friends, Helper, Social};
-use crate::model::State;
+use crate::model::{self, Channels, State};
 use crate::signal::{Signals, wait};
 use crate::{Discord, Error, Proof, Result, Token, exchange, store};
 use cc_base::{Callback, log, no_panic};
@@ -65,6 +65,7 @@ enum Wish {
     SignIn,
 
     Open(String),
+    Server(Option<String>),
     /// Forgets the message at this place, if it still is this one.
     Forget(crate::Note),
     ForgetAll,
@@ -130,6 +131,11 @@ impl Session {
     /// Shows a text channel in Discord.
     pub fn open(&self, channel: &str) {
         self.wish(Wish::Open(channel.to_owned()));
+    }
+
+    /// Opens the list of channels of this server, or closes it.
+    pub fn server(&self, server: Option<&str>) {
+        self.wish(Wish::Server(server.map(str::to_owned)));
     }
 
     pub fn forget(&self, note: &crate::Note) {
@@ -281,6 +287,8 @@ impl Worker {
         self.link(Link::Connecting);
         let Some(token) = self.enter(&mut discord, asks)? else { return Ok(()) };
         discord.subscribe("NOTIFICATION_CREATE", json!({}))?;
+        discord.subscribe("GUILD_CREATE", json!({}))?;
+        self.look_at_servers(&mut discord)?;
         self.state.link = Link::On;
         self.befriend(&token);
         self.stay(&mut discord, token)
@@ -364,7 +372,8 @@ impl Worker {
     fn stay(&mut self, discord: &mut Discord, mut token: Token) -> Result<()> {
         loop {
             while let Ok(wish) = self.inbox.try_recv() {
-                let clicked = matches!(wish, Wish::Open(_) | Wish::Chat(Some(_)) | Wish::Say { .. });
+                let clicked =
+                    matches!(wish, Wish::Open(_) | Wish::Server(Some(_)) | Wish::Chat(Some(_)) | Wish::Say { .. });
                 match wish {
                     Wish::SignIn if !token.allows(SOCIAL) => {
                         self.ask_again = true;
@@ -387,6 +396,7 @@ impl Worker {
                             answer => drop(answer?),
                         }
                     }
+                    Wish::Server(Some(server)) => self.look_into(discord, server)?,
                     wish => self.aside(&wish),
                 }
                 // The program asks servers only after a click. Somebody who uses the widget never has to sign in again.
@@ -402,10 +412,36 @@ impl Worker {
                 }
             }
             let Some(event) = discord.wait(None)? else { continue };
-            if self.state.apply(&event, clock) {
+            if event.name == "GUILD_CREATE" {
+                self.look_at_servers(discord)?;
+                self.tell(&self.state);
+            } else if self.state.apply(&event, clock) {
                 self.tell(&self.state);
             }
         }
+    }
+
+    /// Discord tells of a new server, but not of one the user left: that one stays until the next connection.
+    fn look_at_servers(&mut self, discord: &mut Discord) -> Result<()> {
+        match discord.call("GET_GUILDS", json!({}), SOON) {
+            Err(error @ (Error::Refused(..) | Error::TimedOut)) => log!("no servers: {error}"),
+            answer => self.state.servers = model::servers(&answer?),
+        }
+        Ok(())
+    }
+
+    fn look_into(&mut self, discord: &mut Discord, server: String) -> Result<()> {
+        let what = json!({ "guild_id": server });
+        let open = Channels { server, list: Vec::new(), loading: true, error: None };
+        self.state.channels = Some(open.clone());
+        self.tell(&self.state);
+        let (list, error) = match discord.call("GET_CHANNELS", what, SOON) {
+            Err(error @ (Error::Refused(..) | Error::TimedOut)) => (Vec::new(), Some(error.to_string())),
+            answer => (model::channels(&answer?), None),
+        };
+        self.state.channels = Some(Channels { list, loading: false, error, ..open });
+        self.tell(&self.state);
+        Ok(())
     }
 
     /// Starts the helper if somebody wants to see friends, and ends it if nobody does.
@@ -499,6 +535,7 @@ impl Worker {
                 }
             }
             Wish::ForgetAll => self.state.notes.clear(),
+            Wish::Server(None) => self.state.channels = None,
             _ => return,
         }
         self.tell(&self.state);
