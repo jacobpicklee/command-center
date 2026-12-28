@@ -6,12 +6,12 @@
 //! - Right: the status icons always stay. Tray icons that do not fit are left out, hidden ones first.
 
 use cc_core::Rect;
+use cc_core::theme::MARGIN;
 
 /// Pills are `HEIGHT` high and start `TOP` below the edge of the screen; the bar ends 2 px below them.
 pub const BAR: f32 = 46.0;
 const TOP: f32 = 12.0;
 const HEIGHT: f32 = 32.0;
-const MARGIN: f32 = 12.0;
 const GAP: f32 = 8.0;
 
 /// Space around things inside a pill.

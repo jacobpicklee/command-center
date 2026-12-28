@@ -354,6 +354,9 @@ The order in `main.rs` matters. Crash handlers come first, then the guard, then 
   back, and `ABM_SETPOS` insists on it too. The work area tells the truth once our own bar is unregistered. If the
   edge is empty, `Surface::reserve` puts the bar there anyway and reserves only what is missing next to the gap, at
   least one pixel. The dock checks its place once more 3 seconds after the taskbars are gone or a display changed.
+- **Auto-hide switches itself off.** Explorer can forget it when displays change, as after a new graphics driver. Its
+  hidden taskbars then take their space back and push the dock up. `HiddenTaskbar` checks a second after displays or
+  the work area change and sets it again. The dock comes down by itself.
 - **Fullscreen programs.** Explorer's notice for bars, `ABN_FULLSCREENAPP`, comes at some times and not at others.
   `cc-core/src/fullscreen.rs` looks at the windows instead, whenever a shell hook message says that something changed.
   Windows also sends those messages, with the undocumented codes 53 and 54, when a window starts or stops covering its

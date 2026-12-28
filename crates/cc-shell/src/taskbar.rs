@@ -1,7 +1,8 @@
 //! Hiding Explorer's taskbars and putting them back.
 //!
 //! Auto-hide makes Explorer give up the space it reserves; hiding the windows then removes the strip
-//! that would slide back in. Explorer saves the auto-hide setting itself, so it survives a crash, an
+//! that would slide back in. Explorer can drop auto-hide when displays change, so we look again whenever
+//! the free space changes. Explorer saves the auto-hide setting itself, so it survives a crash, an
 //! Explorer restart and a reboot. That is what the state file is for.
 
 mod bars;
@@ -29,8 +30,8 @@ use windows::Win32::UI::Shell::ABS_AUTOHIDE;
 use windows::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW, DestroyWindow, EVENT_OBJECT_SHOW,
     GWLP_USERDATA, GetWindowLongPtrW, KillTimer, MSGFLT_ALLOW, OBJID_WINDOW, PostMessageW, RegisterClassW,
-    RegisterWindowMessageW, SetTimer, SetWindowLongPtrW, WINEVENT_OUTOFCONTEXT, WM_APP, WM_DISPLAYCHANGE,
-    WM_ENDSESSION, WM_TIMER, WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
+    RegisterWindowMessageW, SPI_SETWORKAREA, SetTimer, SetWindowLongPtrW, WINEVENT_OUTOFCONTEXT, WM_APP,
+    WM_DISPLAYCHANGE, WM_ENDSESSION, WM_SETTINGCHANGE, WM_TIMER, WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::{Error, Owned, PCWSTR, Result, w};
 
@@ -39,6 +40,9 @@ const SHOWN: u32 = WM_APP;
 /// Auto-hide is set (`wParam` 1) or could not be (0).
 const SETTLED: u32 = WM_APP + 1;
 const TIMER: usize = 1;
+const CHECK_TIMER: usize = 2;
+/// These changes come in bursts.
+const CHECK_AFTER_MS: u32 = 1_000;
 /// Explorer's bars come back a few times in this time after it switched to auto-hide, or after displays changed.
 const SETTLING: Duration = Duration::from_secs(10);
 const OWNER: PCWSTR = w!("Local\\command-center-taskbar-owner");
@@ -62,6 +66,8 @@ struct Hider {
     /// A named object that exists while somebody hides the taskbar. `None` once we no longer do.
     owner: RefCell<Option<Owned<HANDLE>>>,
     policy: RefCell<Policy>,
+    /// The same for auto-hide being switched off.
+    losses: RefCell<Policy>,
     /// Waiting for the timer instead of hiding at once.
     waiting: Cell<bool>,
     /// Explorer is busy switching to auto-hide.
@@ -157,6 +163,7 @@ impl Hider {
             hook: RefCell::default(),
             owner: RefCell::default(),
             policy: RefCell::default(),
+            losses: RefCell::default(),
             waiting: Cell::default(),
             settling: Cell::default(),
             started: Instant::now(),
@@ -250,6 +257,39 @@ impl Hider {
         }
     }
 
+    fn check_soon(&self) {
+        if self.is_active() {
+            unsafe { SetTimer(Some(self.window.get()), CHECK_TIMER, CHECK_AFTER_MS, None) };
+        }
+    }
+
+    /// Without auto-hide Explorer takes its space back, although its taskbars stay hidden, and pushes bars up.
+    fn check_auto_hide(&self) {
+        unsafe {
+            let _ = KillTimer(Some(self.window.get()), CHECK_TIMER);
+        }
+        if !self.is_active() || self.settling.get() {
+            return;
+        }
+        // An Explorer that is gone or new tells us when it is ready.
+        if bars::main().is_none_or(|bar| bars::thread_of(bar) != self.explorer.get()) {
+            return;
+        }
+        if bars::state() & ABS_AUTOHIDE != 0 {
+            return;
+        }
+        let answer = self.losses.borrow_mut().shown(0, self.started.elapsed().as_millis() as u64, false);
+        if answer == Answer::GiveUp {
+            log!("something keeps switching auto-hide off, so the taskbar stays");
+            return self.give_back();
+        }
+        log!("auto-hide was switched off, setting it again");
+        if let Err(e) = self.set_auto_hide() {
+            log!("cannot set auto-hide, giving the taskbar back: {e}");
+            self.give_back();
+        }
+    }
+
     fn hide_later(&self, ms: u32) {
         let timer = unsafe { SetTimer(Some(self.window.get()), TIMER, ms, None) };
         self.waiting.set(timer != 0);
@@ -294,6 +334,7 @@ impl Hider {
         self.owner.replace(None);
         unsafe {
             let _ = KillTimer(Some(self.window.get()), TIMER);
+            let _ = KillTimer(Some(self.window.get()), CHECK_TIMER);
         }
     }
 }
@@ -335,8 +376,13 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
         match message {
             SHOWN => hider.on_shown(HWND(wparam.0 as _)),
             SETTLED if hider.is_active() => hider.on_settled(wparam.0 == 1),
+            WM_TIMER if wparam.0 == CHECK_TIMER => hider.check_auto_hide(),
             WM_TIMER => hider.on_timer(),
-            WM_DISPLAYCHANGE => hider.stirred.set(Instant::now()),
+            WM_DISPLAYCHANGE => {
+                hider.stirred.set(Instant::now());
+                hider.check_soon();
+            }
+            WM_SETTINGCHANGE if wparam.0 as u32 == SPI_SETWORKAREA.0 => hider.check_soon(),
             // Windows ends us soon after this, and the auto-hide setting would outlive the reboot.
             WM_ENDSESSION if wparam.0 != 0 => hider.give_back(),
             m if m == hider.taskbar_created => hider.on_taskbar_created(),

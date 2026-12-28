@@ -101,7 +101,7 @@ Rules for live runs and for writing new ones:
 
 ## Crash tests
 
-They break the running program in nine ways and check each time that the desktop recovers. Run them after changes to
+They break the running program in ten ways and check each time that the desktop recovers. Run them after changes to
 `cc-shell`, `cc-tray`, the module system or `main.rs`.
 
 ```powershell
@@ -119,6 +119,7 @@ tools\live-test.ps1 -Exe target\release\command-center.exe -Cases kill,hang     
 | `kill`, `tree` | It is killed, or killed with its children | Starts again once, stays off the second time |
 | `violation`, `stack`, `abort` | It crashes | The same |
 | `hang` | The UI thread stops | The same, after 20 seconds |
+| `auto-hide` | Explorer's auto-hide is switched off | On again within seconds, and the dock is at the edge |
 
 Run `tools\install.ps1` afterwards. It builds without `crash-test` and starts the installed copy again.
 

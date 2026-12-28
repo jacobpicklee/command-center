@@ -1,8 +1,10 @@
 //! Where widgets are. All of it in physical pixels on the desktop.
 
+use cc_core::theme::MARGIN;
 use cc_core::{Monitor, PxRect};
 
-/// Between widgets, and between them and the edge of what bars leave free. In logical pixels, like [`REACH`].
+/// Between widgets, and above and below them to what bars leave free. To the sides it is [`MARGIN`], in line with the
+/// pills on the bar. In logical pixels, like [`REACH`].
 const GAP: f32 = 16.0;
 /// How near an edge has to come to snap.
 const REACH: f32 = 10.0;
@@ -28,8 +30,9 @@ pub fn arrange(wanted: &[Wanted], monitors: &[Monitor]) -> Vec<(PxRect, usize)> 
         let on = home(&wanted[i], monitors);
         let Some(monitor) = monitors.get(on) else { continue };
         let (w, h) = scaled(wanted[i].size, monitor.scale);
-        let gap = px(GAP, monitor);
-        let (x, y) = wanted[i].at.unwrap_or((monitor.work.x.saturating_add(gap), monitor.work.y.saturating_add(gap)));
+        let (margin, gap) = (px(MARGIN, monitor), px(GAP, monitor));
+        let first = (monitor.work.x.saturating_add(margin), monitor.work.y.saturating_add(gap));
+        let (x, y) = wanted[i].at.unwrap_or(first);
         let rect = make_room(inside(PxRect::new(x, y, w, h), monitor.work), &taken, monitor);
         taken.push(rect);
         places[i] = (rect, on);
@@ -40,8 +43,8 @@ pub fn arrange(wanted: &[Wanted], monitors: &[Monitor]) -> Vec<(PxRect, usize)> 
 /// Where a widget goes that is being dragged to `rect` with the pointer on `monitor`: in line with the `others` and
 /// the edges, if it is near enough.
 pub fn snap(rect: PxRect, others: &[PxRect], monitor: &Monitor) -> PxRect {
-    let (gap, work) = (px(GAP, monitor), monitor.work);
-    let (mut xs, mut ys) = (vec![work.x + gap, work.right() - gap - rect.w], vec![work.y + gap]);
+    let (margin, gap, work) = (px(MARGIN, monitor), px(GAP, monitor), monitor.work);
+    let (mut xs, mut ys) = (vec![work.x + margin, work.right() - margin - rect.w], vec![work.y + gap]);
     ys.push(work.bottom() - gap - rect.h);
     for o in others {
         xs.extend([o.x, o.right() - rect.w, o.right() + gap, o.x - gap - rect.w]);
@@ -160,13 +163,13 @@ mod tests {
     #[test]
     fn new_widgets_line_up_at_the_top_left() {
         let places = rects(&[anywhere(340.0, 220.0), anywhere(340.0, 136.0)], &[main(), left()]);
-        assert_eq!(places, [PxRect::new(16, 56, 340, 220), PxRect::new(16, 292, 340, 136)]);
+        assert_eq!(places, [PxRect::new(12, 56, 340, 220), PxRect::new(12, 292, 340, 136)]);
         // Below each other only as far as there is room.
         let places = rects(&[anywhere(340.0, 600.0), anywhere(340.0, 500.0)], &[main()]);
-        assert_eq!(places[1], PxRect::new(372, 56, 340, 500));
+        assert_eq!(places[1], PxRect::new(368, 56, 340, 500));
         // Whoever has a place keeps it.
-        let places = rects(&[anywhere(340.0, 220.0), at(16, 56, 340.0, 136.0)], &[main()]);
-        assert_eq!(places, [PxRect::new(16, 208, 340, 220), PxRect::new(16, 56, 340, 136)]);
+        let places = rects(&[anywhere(340.0, 220.0), at(12, 56, 340.0, 136.0)], &[main()]);
+        assert_eq!(places, [PxRect::new(12, 208, 340, 220), PxRect::new(12, 56, 340, 136)]);
     }
 
     #[test]
@@ -219,8 +222,8 @@ mod tests {
             (r.x, r.y)
         };
         assert_eq!(to(900, 700), (900, 700), "nothing near");
-        assert_eq!(to(9, 63), (16, 56), "the corner");
-        assert_eq!(to(1920 - 340 - 20, 1080 - 136 - 8), (1564, 928));
+        assert_eq!(to(9, 63), (12, 56), "the corner");
+        assert_eq!(to(1920 - 340 - 20, 1080 - 136 - 8), (1568, 928));
         assert_eq!(to(406, 530), (400, 536), "below the other, in line with it");
         assert_eq!(to(750, 391), (756, 384), "beside it, with the lower edges in line");
         assert_eq!(to(-300, -50), (0, 40), "it stays on the screen");

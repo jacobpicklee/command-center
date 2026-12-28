@@ -61,5 +61,7 @@ pub const ICON_FONT: &str = "JetBrainsMono NFP";
 pub const RADIUS: f32 = 14.0;
 /// Corner radius of rows and buttons inside a panel.
 pub const RADIUS_SMALL: f32 = 9.0;
+/// From the left and right edges of the screen to the pills on the bar and to widgets.
+pub const MARGIN: f32 = 12.0;
 /// Panels and popups: 1 px border in this colour.
 pub const BORDER: Color = SURFACE0;

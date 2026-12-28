@@ -5,10 +5,10 @@
 #   tools\live-test.ps1 -Exe target\release\command-center.exe
 param(
     [Parameter(Mandatory)] [string] $Exe,
-    [string[]] $Cases = @('quit', 'panic', 'kill', 'tree', 'violation', 'stack', 'abort', 'guard', 'hang')
+    [string[]] $Cases = @('quit', 'panic', 'kill', 'tree', 'violation', 'stack', 'abort', 'guard', 'hang', 'auto-hide')
 )
 $ErrorActionPreference = 'Stop'
-$known = 'quit', 'panic', 'kill', 'tree', 'violation', 'stack', 'abort', 'guard', 'hang'
+$known = 'quit', 'panic', 'kill', 'tree', 'violation', 'stack', 'abort', 'guard', 'hang', 'auto-hide'
 $Cases = $Cases -split ',' # `pwsh -File` passes a list as one word
 $Cases | Where-Object { $_ -notin $known } | ForEach-Object { throw "no such case: $_" }
 $Exe = (Resolve-Path $Exe).Path
@@ -40,6 +40,7 @@ public static class Desk {
     return shown + "/" + seen;
   }
   public static int State() { var d = new ABD(); d.cb = Marshal.SizeOf(d); return (int)SHAppBarMessage(4, ref d); }
+  public static void SetState(int s) { var d = new ABD(); d.cb = Marshal.SizeOf(d); d.lp = (IntPtr)s; SHAppBarMessage(10, ref d); }
   public static string Work() {
     var all = new List<string>();
     EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (m, dc, r, l) => { var i = new MI(); i.cb = Marshal.SizeOf(i); GetMonitorInfoW(m, ref i);
@@ -90,6 +91,15 @@ try {
         $result = switch ($case) {
             'quit' { & $Exe --quit; Wait-Until { -not (Ours) -and (Same (Desk) $stock) } 10 }
             'panic' { Start-Sleep 7; (App).ProcessId -eq $app -and [Desk]::Bars().StartsWith('0/') }
+            # Explorer does this when displays change. The dock must come down to the edge again.
+            'auto-hide' {
+                Start-Sleep 7
+                $work = [Desk]::Work()
+                [Desk]::SetState([Desk]::State() -band -bnot 1)
+                (Wait-Until { [Desk]::Work() -ne $work } 5) -and
+                    (Wait-Until { ([Desk]::State() -band 1) -and [Desk]::Work() -eq $work -and [Desk]::Bars().StartsWith('0/') } 10) -and
+                    (App).ProcessId -eq $app
+            }
             'guard' {
                 $old = (Guard).ProcessId
                 Stop-Process -Id $old -Force
