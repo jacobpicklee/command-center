@@ -32,7 +32,7 @@ cargo test -p command-center               # writes the overlay's pictures
 The page for the phone has no pictures. This shows it with invented data in a browser, where its buttons do nothing:
 
 ```powershell
-cargo run -p cc-remote --example page -- 60     # http://127.0.0.1:47801 for 60 seconds
+cargo run -p cc-remote --example page -- 60     # http://127.0.0.1:47811 for 60 seconds
 ```
 
 The pictures are drawn by the same paint functions as the real thing, with invented data, into `target\shots`. Look at them

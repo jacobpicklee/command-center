@@ -1,6 +1,6 @@
 //! Shows the page with invented data, to look at it in a browser: `cargo run -p cc-remote --example page -- 60`
 //!
-//! Runs for that many seconds at http://127.0.0.1:47801. The buttons do nothing to this PC.
+//! Runs for that many seconds at http://127.0.0.1:47811. The buttons do nothing to this PC.
 
 use cc_remote::http::Response;
 use cc_remote::page;
@@ -24,7 +24,7 @@ const STATE: &str = r#"{"locked": false, "memory": {"used": 19542101196, "total"
 fn main() -> std::io::Result<()> {
     let seconds = std::env::args().nth(1).and_then(|s| s.parse().ok()).unwrap_or(60);
     let server = Server::start(
-        47801,
+        47811,
         Arc::new(|request| match request.path.as_str() {
             "/state" => Response::ok("application/json", STATE),
             "/do" => {
