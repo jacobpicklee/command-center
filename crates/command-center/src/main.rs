@@ -109,6 +109,13 @@ static MODULES: &[ModuleDef] = &[
         listed: true,
         parts: &[Part { name: "widgets", load: cc_widgets::load }],
     },
+    ModuleDef {
+        id: "remote",
+        name: "Remote",
+        about: "a page for your phone, through Tailscale",
+        listed: true,
+        parts: &[Part { name: "remote", load: cc_remote::load }],
+    },
     #[cfg(feature = "crash-test")]
     ModuleDef {
         id: "crash-test",
@@ -174,6 +181,7 @@ fn stock_windows(action: Action) {
         | Action::Launcher
         | Action::Player
         | Action::PlayPause
+        | Action::NextTrack
         | Action::Capture(_)
         | Action::Page(_) => {}
     }

@@ -160,6 +160,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "cc-remote"
+version = "0.1.0"
+dependencies = [
+ "cc-base",
+ "cc-core",
+ "cc-sys",
+ "cc-wins",
+ "serde",
+ "serde_json",
+ "windows",
+]
+
+[[package]]
 name = "cc-screenshots"
 version = "0.1.0"
 dependencies = [
@@ -276,6 +289,7 @@ dependencies = [
  "cc-games",
  "cc-launcher",
  "cc-music",
+ "cc-remote",
  "cc-screenshots",
  "cc-shell",
  "cc-start",

@@ -1,26 +1,73 @@
-//! Lock, sleep, restart, shut down, sign out and emptying the recycle bin. None of these block the caller.
+//! Lock, sleep, restart, shut down, sign out, screens off and emptying the recycle bin. None of these block the caller.
 //! Restart, shut down and sign out leave apps their chance to ask about unsaved work.
 
 use std::thread;
 
 use cc_base::{log, no_panic};
-use windows::Win32::Foundation::{CloseHandle, E_UNEXPECTED, ERROR_NOT_ALL_ASSIGNED, GetLastError, HANDLE, LUID};
+use windows::Win32::Foundation::{
+    CloseHandle, E_UNEXPECTED, ERROR_NOT_ALL_ASSIGNED, GetLastError, HANDLE, LPARAM, LUID, WPARAM,
+};
 use windows::Win32::Security::{
     AdjustTokenPrivileges, LUID_AND_ATTRIBUTES, LookupPrivilegeValueW, SE_PRIVILEGE_ENABLED, SE_SHUTDOWN_NAME,
     TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES, TOKEN_QUERY,
 };
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use windows::Win32::System::Power::SetSuspendState;
+use windows::Win32::System::RemoteDesktop::{
+    WTS_CURRENT_SESSION, WTSFreeMemory, WTSINFOEXW, WTSQuerySessionInformationW, WTSSessionInfoEx,
+};
 use windows::Win32::System::Shutdown::{
     EWX_HYBRID_SHUTDOWN, EWX_LOGOFF, EWX_POWEROFF, EWX_REBOOT, EWX_SHUTDOWN, EXIT_WINDOWS_FLAGS, ExitWindowsEx,
     LockWorkStation, SHTDN_REASON_FLAG_PLANNED,
 };
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows::Win32::UI::Shell::SHEmptyRecycleBinW;
-use windows::core::{Error, PCWSTR, Result};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreateWindowExW, DefWindowProcW, DestroyWindow, HWND_MESSAGE, SC_MONITORPOWER, WINDOW_EX_STYLE, WINDOW_STYLE,
+    WM_SYSCOMMAND,
+};
+use windows::core::{Error, PCWSTR, PWSTR, Result, w};
 
 pub fn lock() -> Result<()> {
     unsafe { LockWorkStation() }
+}
+
+/// `None` if Windows does not say.
+pub fn is_locked() -> Option<bool> {
+    // The documentation has only the numbers.
+    const LOCKED: i32 = 0;
+    const UNLOCKED: i32 = 1;
+    let (mut data, mut size) = (PWSTR::null(), 0);
+    unsafe { WTSQuerySessionInformationW(None, WTS_CURRENT_SESSION, WTSSessionInfoEx, &mut data, &mut size) }.ok()?;
+    let info = data.0.cast::<WTSINFOEXW>();
+    let flags = (!info.is_null() && size as usize >= size_of::<WTSINFOEXW>())
+        // SAFETY: Windows has just filled that many bytes. Level 1 is the only one there is.
+        .then(|| unsafe { info.read_unaligned() })
+        .filter(|info| info.Level == 1)
+        .map(|info| unsafe { info.Data.WTSInfoExLevel1.SessionFlags });
+    unsafe { WTSFreeMemory(data.0.cast()) };
+    match flags {
+        Some(LOCKED) => Some(true),
+        Some(UNLOCKED) => Some(false),
+        _ => None,
+    }
+}
+
+/// Until somebody touches the mouse or the keyboard.
+pub fn screens_off() -> Result<()> {
+    // Windows does it when any window passes this command on, and may take its time.
+    on_thread("cc-screens", || unsafe {
+        const OFF: isize = 2;
+        let (class, name) = (w!("STATIC"), PCWSTR::null());
+        let (ex, style, parent) = (WINDOW_EX_STYLE(0), WINDOW_STYLE(0), Some(HWND_MESSAGE));
+        match CreateWindowExW(ex, class, name, style, 0, 0, 0, 0, parent, None, None, None) {
+            Ok(window) => {
+                DefWindowProcW(window, WM_SYSCOMMAND, WPARAM(SC_MONITORPOWER as usize), LPARAM(OFF));
+                let _ = DestroyWindow(window);
+            }
+            Err(e) => log!("cannot turn the screens off: {e}"),
+        }
+    })
 }
 
 pub fn sleep() -> Result<()> {

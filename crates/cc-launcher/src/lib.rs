@@ -8,7 +8,6 @@ mod files;
 mod icons;
 mod list;
 mod panel;
-mod procs;
 mod rank;
 mod run;
 #[doc(hidden)]
@@ -27,7 +26,7 @@ enum Msg {
     Icon(icons::Loaded),
     /// The number of the query they answer.
     Files(u64, Vec<files::FileHit>),
-    Processes(Vec<procs::Proc>),
+    Processes(Vec<cc_sys::processes::Proc>),
 }
 
 /// Timer: the typing has paused, ask for files.

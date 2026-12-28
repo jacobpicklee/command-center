@@ -5,7 +5,7 @@
 ```
 command-center                 the exe: module list, overlay, arguments
   ├─ cc-topbar  cc-dock  cc-launcher  cc-start  cc-center  cc-music  cc-games  cc-chat
-  │  cc-screenshots  cc-clipboard  cc-switcher  cc-widgets             modules: UI
+  │  cc-screenshots  cc-clipboard  cc-switcher  cc-widgets  cc-remote  modules: UI
   │    └─ cc-core              module system, windows, drawing, config
   ├─ cc-shell                  taskbar, guard process, Win key, Alt+Tab
   └─ cc-apps  cc-sys  cc-tray  cc-notify  cc-wins  cc-soloist  cc-play  cc-discord  cc-emerald  services: no UI
@@ -22,7 +22,7 @@ on `cc-base`, `cc-net` and `windows`. That way each crate can be built, run and 
 | `cc-core` | `Module`, `Ctx`, `App`, `Surface`, `Canvas`, `Menu`, `Tip`, `TextField`, `Config`, `theme`, `shot` |
 | `cc-shell` | `taskbar::HiddenTaskbar`, `guard::Guard`, `keys::claim`, `keys::claim_switching` |
 | `cc-apps` | `Catalog` of installed apps, `icon`, `launch`, `open`, `fuzzy`, `Usage` |
-| `cc-sys` | `audio`, `media`, `network`, `bluetooth`, `disks`, `load`, `monitors`, `session` (lock, sleep, restart and so on) |
+| `cc-sys` | `audio`, `media`, `network`, `bluetooth`, `disks`, `load`, `monitors`, `processes`, `session` (lock, sleep, restart and so on) |
 | `cc-tray` | `Tray`: other programs' notification-area icons, and clicks on them |
 | `cc-notify` | `Notifications`, `dnd` |
 | `cc-wins` | `Tracker` of taskbar windows and the order they were used in, `activate`, `minimize`, `close`, `icon` |
@@ -305,6 +305,25 @@ state and hears `Shown`, `Hidden` and input. If that module is turned off or fai
 - **This PC** is a part of its own in `cc-center`. Windows does not tell how busy it is, so `cc_sys::load` is asked every
   two seconds, on a worker, and only between `Shown` and `Hidden`. Its numbers for the graphics card come from the
   graphics kernel (`D3DKMTQueryStatistics`), without a D3D device or performance counters.
+
+## Remote
+
+`cc-remote` shows a page on the owner's phone. It is plain HTML, CSS and JavaScript in `page/`, and part of the exe.
+
+- **The server** listens on 127.0.0.1 only, so nothing on the network reaches it. `tailscale serve` takes the phone's
+  requests, with HTTPS, and passes them on. One thread waits for connections. Each connection has one request and a
+  thread that ends with it, eight at most.
+- **Who may.** `tailscale serve` writes the name of whoever asks into each request, and removes one that came with it.
+  `access.rs` compares it with the owner of this PC, which it asks `tailscale.exe` for at the first such request. The name
+  of the PC has to be right as well, and for orders also the origin. Otherwise a website that is open on this PC could
+  send orders to 127.0.0.1 itself. Programs that run on this PC are not kept out: they can end others anyway.
+- **What it can do** is the list `Order` in `pc.rs` and nothing else. Every program is looked up again before it is closed,
+  so only what the page could have shown is.
+- **The page asks** every three seconds, and only while somebody looks at it. Nothing runs here in between. It keeps the
+  order of the programs, so that no button moves under a finger.
+- **Programs** are the processes of one exe together. Those of Windows are left out unless they have a window, and
+  Tailscale's tray icon always is: without it Tailscale disconnects, and the phone with it.
+- **Goodnight** turns the screens off two seconds after locking, because locking turns them on.
 
 ## When something fails
 

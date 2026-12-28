@@ -1,6 +1,7 @@
-//! Finding the window of a program that we started.
+//! Finding the windows of programs.
 
 use cc_base::no_panic;
+use std::path::PathBuf;
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, IsHungAppWindow, IsIconic, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
@@ -33,6 +34,29 @@ pub fn main_window(pid: u32) -> Option<isize> {
         let _ = unsafe { EnumWindows(Some(look), LPARAM(&raw mut search as isize)) };
     }
     search.found
+}
+
+/// Every window that a user would close, with the exe it belongs to. For a Store app that is the app's own. Needs COM.
+pub fn main_windows() -> Vec<(isize, PathBuf)> {
+    unsafe extern "system" fn look(h: HWND, found: LPARAM) -> BOOL {
+        no_panic(BOOL(0), || {
+            // SAFETY: `found` is the one below, alive for the whole EnumWindows call.
+            let found = unsafe { &mut *(found.0 as *mut Vec<HWND>) };
+            let real = window::behind_ghost(h);
+            // A Store app that sleeps keeps a window that nobody can see.
+            if real != h || (is_main(h) && !window::is_cloaked(h)) {
+                found.push(real);
+            }
+            BOOL(1)
+        })
+    }
+    let mut found: Vec<HWND> = Vec::new();
+    let _ = unsafe { EnumWindows(Some(look), LPARAM(&raw mut found as isize)) };
+    let with_exe = found.into_iter().map(|h| {
+        let exe = window::identity(h, &window::class_name(h), window::pid(h)).exe;
+        (h.0 as isize, exe)
+    });
+    with_exe.filter(|(_, exe)| !exe.as_os_str().is_empty()).collect()
 }
 
 /// Whether its program has not reacted for some seconds.

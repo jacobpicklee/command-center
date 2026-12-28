@@ -191,6 +191,7 @@ impl Module for Music {
             Action::Player if self.panel.is_some() => self.close(),
             Action::Player => self.open(),
             Action::PlayPause => self.toggle(),
+            Action::NextTrack => self.next(),
             _ => return false,
         }
         true
@@ -335,6 +336,14 @@ impl Music {
         match (self.choice.now(), &self.media) {
             (Some(Source::Spotify), _) => self.send(self.spotify.toggle()),
             (Some(Source::Program), Some(media)) => media.toggle(),
+            _ => {}
+        }
+    }
+
+    fn next(&self) {
+        match (self.choice.now(), &self.media) {
+            (Some(Source::Spotify), _) if self.spotify.can(Can::Next) => self.send([Command::Next]),
+            (Some(Source::Program), Some(media)) => media.next(),
             _ => {}
         }
     }
@@ -534,22 +543,20 @@ impl Music {
             player::TAB => return self.turn_to(Tab::Playing),
             TAB_NEXT => return self.turn_to(Tab::Next),
             player::TOGGLE => return self.toggle(),
+            player::NEXT => return self.next(),
             // The overlay takes the keyboard, and that closes the player.
             player::RESUME => return self.send(self.spotify.toggle()),
             player::SETTINGS => return self.ctx.act(Action::Page(PAGE)),
             _ => {}
         }
         if !self.showing_spotify() {
-            match (id, &self.media) {
-                (player::PREVIOUS, Some(media)) => media.prev(),
-                (player::NEXT, Some(media)) => media.next(),
-                _ => {}
+            if let (player::PREVIOUS, Some(media)) = (id, &self.media) {
+                media.prev();
             }
             return;
         }
         match id {
             player::PREVIOUS if self.spotify.can(Can::Previous) => self.send([Command::Previous]),
-            player::NEXT if self.spotify.can(Can::Next) => self.send([Command::Next]),
             player::SHUFFLE => self.send(self.spotify.shuffle()),
             player::REPEAT => self.send(self.spotify.repeat()),
             player::MUTE => {

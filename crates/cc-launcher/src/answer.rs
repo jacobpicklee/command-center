@@ -1,10 +1,10 @@
 //! What one query shows: the rows, in order. Pure.
 
 use crate::files::FileHit;
-use crate::procs::Proc;
 use crate::rank::{self, needle};
 use crate::{calc, web};
 use cc_apps::App;
+use cc_sys::processes::Proc;
 
 /// The most rows a query can have.
 pub const MOST: usize = 20;

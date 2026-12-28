@@ -34,6 +34,8 @@ pub enum Action {
     Player,
     /// Pauses what is playing, or goes on with it.
     PlayPause,
+    /// Skips to the next track.
+    NextTrack,
     /// Opens or closes the clipboard history.
     Clipboard,
     /// Takes a screenshot.

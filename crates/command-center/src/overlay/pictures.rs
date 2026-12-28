@@ -49,6 +49,7 @@ fn view(tab: Tab, pages: Vec<Entry>) -> View {
             module("clipboard", "Clipboard", "what you copied, on Win+V"),
             module("switcher", "Switcher", "open windows, on Alt+Tab"),
             module("widgets", "Widgets", "games, music, Discord and this PC"),
+            module("remote", "Remote", "a page for your phone, through Tailscale"),
         ],
         overlay_key: "Ctrl+`".into(),
         launcher_key: "Ctrl+Tab".into(),

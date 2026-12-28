@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 pub use actions::{activate, close, minimize};
 pub use icon::{exe_icon, icon};
-pub use process::{is_hung, is_minimized, main_window};
+pub use process::{is_hung, is_minimized, main_window, main_windows};
 pub use tracker::Tracker;
 
 /// One window that belongs on a taskbar.

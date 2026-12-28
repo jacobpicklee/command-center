@@ -42,6 +42,7 @@ pub struct Modules {
     pub clipboard: bool,
     pub switcher: bool,
     pub widgets: bool,
+    pub remote: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -113,6 +114,7 @@ impl Default for Modules {
             clipboard: true,
             switcher: true,
             widgets: true,
+            remote: true,
         }
     }
 }
@@ -131,6 +133,7 @@ impl Modules {
             "clipboard" => self.clipboard,
             "switcher" => self.switcher,
             "widgets" => self.widgets,
+            "remote" => self.remote,
             _ => true,
         }
     }
@@ -147,6 +150,7 @@ impl Modules {
             "clipboard" => self.clipboard = on,
             "switcher" => self.switcher = on,
             "widgets" => self.widgets = on,
+            "remote" => self.remote = on,
             _ => {}
         }
     }

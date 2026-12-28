@@ -4,11 +4,11 @@ use crate::answer::{Mode, Sources, Sys, Target, answer};
 use crate::files::{self, FileHit, Found, Index};
 use crate::icons::{Icons, Source};
 use crate::list::{List, VISIBLE};
-use crate::procs::{self, Proc};
 use crate::view::{self, ROWS, Row, View, WIDTH};
 use crate::{Launcher, Msg, SEARCH, run, worker};
 use cc_apps::Usage;
 use cc_core::{Button, Id, Input, Kind, Monitor, PxRect, Surface, SurfaceId, TextField, at_cursor, log, primary};
+use cc_sys::processes::{self, Proc};
 use cc_sys::session;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::Sender;
@@ -172,7 +172,7 @@ impl Launcher {
         if matches!(mode, Mode::Kill(_)) {
             if p.processes.is_none() && !p.reading_processes {
                 p.reading_processes = true;
-                self.ctx.worker(|| Msg::Processes(procs::list()));
+                self.ctx.worker(|| Msg::Processes(processes::list()));
             }
         } else {
             // The next `kill` reads them afresh.
@@ -338,7 +338,7 @@ impl Launcher {
                 run::command(&command, admin);
                 self.close();
             }
-            Target::Process(process) => match procs::end(&process) {
+            Target::Process(process) => match processes::end(&process) {
                 Ok(()) => self.close(),
                 Err(e) => {
                     log!("ending {}: {e}", process.name);

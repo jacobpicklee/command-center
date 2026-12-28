@@ -29,7 +29,13 @@ cargo run -p cc-core --example gallery -- target\shots\gallery.png     # every d
 cargo test -p command-center               # writes the overlay's pictures
 ```
 
-They are drawn by the same paint functions as the real thing, with invented data, into `target\shots`. Look at them
+The page for the phone has no pictures. This shows it with invented data in a browser, where its buttons do nothing:
+
+```powershell
+cargo run -p cc-remote --example page -- 60     # http://127.0.0.1:47801 for 60 seconds
+```
+
+The pictures are drawn by the same paint functions as the real thing, with invented data, into `target\shots`. Look at them
 after every visible change: alignment, spacing, cut-off text, contrast, and whether each icon exists in the font. Add
 a state to `shots.rs` when you add one to the UI. Worth having are normal, hover, empty, loading, very long text and
 very many items.
@@ -62,6 +68,7 @@ Close the program first (`command-center --quit`). Two copies would fight over t
 | `cc-clipboard live` | Finding, pasting and deleting entries of its own, memory. With `hand`, Win+V |
 | `cc-switcher live` | Alt+Tab with real keys and the mouse, between windows of its own, memory. With `hand`, all windows. With `toggle`, unloading |
 | `cc-widgets live` | Two invented widgets: clicks, dragging, a fullscreen window, off and on, memory. With `desktop`, Win+D. With `hand`, for trying |
+| `cc-remote live` | The page for the phone with the real programs of this PC. Opens nothing. **Its buttons are real** |
 | `cc-discord probe` | What Discord lets us see. **Discord asks for permission.** Only reads |
 | `cc-discord reach` | Which further permissions Discord gives the app. **Discord asks up to three times.** Only reads |
 | `cc-discord friends` | Friends through the helper, and what that costs. **Discord asks for permission.** Sends nothing |

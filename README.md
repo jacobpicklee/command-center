@@ -38,6 +38,7 @@ Each one loads and unloads on its own from the overlay. With a module off, Windo
 | **Clipboard** | Finds what you copied earlier and pastes it |
 | **Switcher** | Switches between open windows with Alt+Tab |
 | **Widgets** | Puts games, Discord, what is playing and how busy the PC is on the desktop, behind all windows |
+| **Remote** | A page for your phone: close programs, change the volume, pause, lock, turn the screens off, sleep |
 
 Good to know:
 
@@ -70,6 +71,27 @@ Good to know:
   [Development](docs/development.md#the-emerald-widgets-files).
 - **This PC:** a widget with how full the drive with Windows and the memory are, and how busy the processor and the
   graphics card are, as an average over two seconds.
+
+### Your phone
+
+The page of **Remote** reaches your phone through [Tailscale](https://tailscale.com), which has to run on both. Set it up
+once, with HTTPS certificates turned on in Tailscale's admin console:
+
+```powershell
+tailscale serve --bg --https=8443 http://127.0.0.1:47810
+```
+
+`tailscale serve status` then shows the address, such as `https://pc.example.ts.net:8443`. Open it on the phone, and add
+it to the home screen to have it as an app. Only devices that are signed in to Tailscale as you get to see it, and only
+while you are signed in to Windows. Locking is fine.
+
+- **Close** asks a program to close, as its own close button does. If it is still there after a few seconds, the page
+  offers **Force**. A program without a window can only be ended.
+- **Goodnight** pauses what is playing, locks the PC and turns the screens off. The PC stays on.
+- **Sleep** asks first, because the phone cannot wake the PC again.
+- Programs that run as administrator cannot be closed from there.
+
+`tailscale serve --https=8443 off` takes the address away again.
 
 ### Spotify
 

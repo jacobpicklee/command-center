@@ -1,7 +1,8 @@
-//! The processes `kill` may end: the user's own, in this session, none that Windows needs.
+//! The processes that may be ended: the user's own, in this session, none that Windows needs.
 
 use std::path::PathBuf;
 use windows::Win32::Foundation::{CloseHandle, E_ACCESSDENIED, FILETIME, HANDLE};
+use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
@@ -13,7 +14,7 @@ use windows::Win32::System::Threading::{
     GetCurrentProcessId, GetProcessTimes, IsProcessCritical, OpenProcess, PROCESS_ACCESS_RIGHTS, PROCESS_NAME_WIN32,
     PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, QueryFullProcessImageNameW, TerminateProcess,
 };
-use windows::core::{BOOL, PWSTR, Result};
+use windows::core::{BOOL, HSTRING, PWSTR, Result};
 
 /// Windows marks only some of what it cannot do without as critical.
 const NEEDED: [&str; 16] = [
@@ -146,6 +147,34 @@ pub fn end(listed: &Proc) -> Result<()> {
     unsafe { TerminateProcess(process.0, 1) }
 }
 
+/// What a program calls itself, as in Task Manager. Reads the file.
+pub fn description(exe: &std::path::Path) -> Option<String> {
+    let exe = HSTRING::from(exe);
+    let size = unsafe { GetFileVersionInfoSizeW(&exe, None) };
+    if size == 0 {
+        return None;
+    }
+    let mut info = vec![0u8; size as usize];
+    unsafe { GetFileVersionInfoW(&exe, None, size, info.as_mut_ptr().cast()) }.ok()?;
+    let query = |what: &str| {
+        let (mut value, mut length) = (std::ptr::null_mut(), 0);
+        let what = HSTRING::from(what);
+        let found = unsafe { VerQueryValueW(info.as_ptr().cast(), &what, &mut value, &mut length) }.as_bool();
+        (found && !value.is_null()).then_some((value.cast::<u16>().cast_const(), length as usize))
+    };
+    // This length is in bytes, that of a text in characters.
+    let (languages, bytes) = query(r"\VarFileInfo\Translation")?;
+    if bytes < 4 {
+        return None;
+    }
+    // SAFETY: Windows points into `info`, where it has found that much.
+    let (language, page) = unsafe { (languages.read_unaligned(), languages.add(1).read_unaligned()) };
+    let (text, length) = query(&format!(r"\StringFileInfo\{language:04x}{page:04x}\FileDescription"))?;
+    // SAFETY: as above.
+    let text: Vec<u16> = (0..length).map(|i| unsafe { text.add(i).read_unaligned() }).collect();
+    Some(cc_base::from_wide(&text).trim().to_string()).filter(|t| !t.is_empty())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -165,6 +194,15 @@ mod tests {
             assert!(all.iter().all(|p| !p.name.eq_ignore_ascii_case(name)), "{name}");
         }
         assert!(kept_out("LSASS.EXE", "x.exe") && kept_out("Command-Center.exe", "command-center.exe"));
+    }
+
+    #[test]
+    fn programs_say_what_they_are_called() {
+        let notepad = PathBuf::from(std::env::var("SystemRoot").unwrap()).join(r"System32\notepad.exe");
+        // The text depends on the language of Windows.
+        assert!(description(&notepad).is_some_and(|d| d.len() > 2));
+        assert_eq!(description(r"C:\no such program.exe".as_ref()), None);
+        assert_eq!(description(&std::env::current_exe().unwrap()), None, "a test has no description");
     }
 
     /// Only ever ends a process this test started.

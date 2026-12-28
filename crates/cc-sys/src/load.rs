@@ -47,6 +47,13 @@ struct Engine {
     at: Instant,
 }
 
+/// In bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Memory {
+    pub used: u64,
+    pub total: u64,
+}
+
 /// Each from 0 to 1.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Load {
@@ -60,7 +67,12 @@ pub struct Load {
 
 /// For a worker: the graphics driver takes about 10 ms to answer, and much longer while it restarts.
 pub fn read() -> Reading {
-    Reading { cpu: cpu(), engines: engines(), memory: memory(), disk: disks::system() }
+    Reading {
+        cpu: cpu(),
+        engines: engines(),
+        memory: memory().map(|m| m.used as f32 / m.total as f32),
+        disk: disks::system(),
+    }
 }
 
 impl Reading {
@@ -100,11 +112,12 @@ fn cpu() -> Option<Cpu> {
     Some(Cpu { idle: ticks(idle), total: ticks(kernel).saturating_add(ticks(user)) })
 }
 
-fn memory() -> Option<f32> {
+/// Only the memory, which takes no time.
+pub fn memory() -> Option<Memory> {
     let mut status = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
     unsafe { GlobalMemoryStatusEx(&mut status) }.ok()?;
-    let used = status.ullTotalPhys.saturating_sub(status.ullAvailPhys);
-    (status.ullTotalPhys > 0).then(|| used as f32 / status.ullTotalPhys as f32)
+    let total = status.ullTotalPhys;
+    (total > 0).then(|| Memory { used: total.saturating_sub(status.ullAvailPhys), total })
 }
 
 /// Asks the graphics kernel itself. The performance counters say the same, but load far more into the program.
