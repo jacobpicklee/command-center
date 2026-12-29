@@ -385,6 +385,10 @@ The order in `main.rs` matters. Crash handlers come first, then the guard, then 
   `cc-core/src/desktop.rs` looks at the order of the windows after every shell hook message, and puts widgets directly
   in front of the desktop again, wherever it is. Making them children of an Explorer window would tie our input to
   Explorer's.
+- **Places Windows denies.** `SetWindowPos` fails with "Access is denied" when the window to go behind belongs to a
+  program with more rights, even a hidden one, such as those of `ctfmon` and graphics drivers. They can be right in
+  front of the desktop, above all after signing in. `desktop.rs` then tries the next one further in front, but never
+  passes a window that can be seen, and shows the widget in any case.
 - **The Win key.** Windows opens Start when Win goes up with nothing pressed in between, so the hook sends the unused
   key 0xE8 first. Alt on its own opens a window's menu, and Alt+Shift changes the keyboard layout. A swallowed Tab
   would leave them on their own, so there the hook sends the same key.
