@@ -90,6 +90,7 @@ and the defaults are used.
 | `[widgets]` `off` | Widgets that are turned off: `music`, `pc`, `emerald`, `discord-messages`, `discord-friends`, `discord-servers`, or a game such as `clash` or `wow` |
 | `[[widgets.places]]` `id`, `x`, `y` | Top left corner of a widget on the desktop, in physical pixels |
 | `[music]` `soloist` | Full path of `soloist.exe`, or its name if it is on `PATH` |
+| `[music]` `client_id` | Of the user's own app at Spotify, for playlists. No secret |
 | `[[games.accounts]]` `game`, `name`, `slot` | Accounts. `slot` is the character to start with, counted from 0 |
 
 In `%LOCALAPPDATA%\command-center`:

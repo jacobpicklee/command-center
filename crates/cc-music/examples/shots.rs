@@ -1,19 +1,24 @@
 //! Pictures of every state, with invented data: `cargo run -p cc-music --example shots`
 
 use cc_core::{Bitmap, Id, Image, Input, Page, Result, Widget, shot};
-use cc_music::page::{self, Focus, Form, Info};
+use cc_music::page::{self, Focus, Form, Info, SignedIn};
 use cc_music::player::{self, Note, Program, Spotify, Tab, View};
+use cc_music::playlists::{self, One, Shown};
 use cc_music::widget::{self, From, Song};
 use cc_soloist::{Link, Playback, Repeat, Status, Track};
+use cc_spotify::{Playlist, Song as Listed};
 use std::path::{Path, PathBuf};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 
+/// Invented.
+const ID: &str = "0123456789abcdef0123456789abcdef";
 const LONG: &str = "An exceedingly long name that nobody could ever fit on a single line of this player";
 
 fn main() -> Result<()> {
     unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok()?;
     let _ = std::fs::create_dir_all(dir());
     spotify_shots()?;
+    playlist_shots()?;
     other_shots()?;
     widget_shots()?;
     page_shots()
@@ -139,6 +144,7 @@ fn view<'a>(tab: Tab, playback: &'a Playback, cover: Option<&'a Bitmap>) -> Spot
         can_jump: true,
         target: None,
         cover,
+        liked: Some(true),
         position_ms: 91_000,
         volume: playback.volume,
         error: None,
@@ -158,6 +164,7 @@ fn spotify_shots() -> Result<()> {
         ("hover-seek", player::SEEK),
         ("hover-mute", player::MUTE),
         ("hover-tab", player::TAB + 1),
+        ("hover-like", player::LIKE),
     ] {
         save(name, Some(id), &View::Spotify(view(Tab::Playing, &normal, cover)))?;
     }
@@ -195,9 +202,74 @@ fn spotify_shots() -> Result<()> {
     save("queue-end", None, &View::Spotify(Spotify { scroll: end, ..view(Tab::Next, &many, cover) }))
 }
 
+fn playlist_shots() -> Result<()> {
+    let list =
+        |name: &str, owner: &str, songs| Playlist { id: "a".into(), name: name.into(), owner: owner.into(), songs };
+    let mut all = vec![
+        list("Rainy Sundays", "somebody", 48),
+        list("Late Trains", "somebody", 1),
+        list(LONG, LONG, 9999),
+        list("Kitchen Radio", "", 212),
+    ];
+    all.extend((0..30).map(|i| list(&format!("Mixtape {i}"), "somebody", i)));
+    let song = |i: u64, title: &str, artist: &str| Listed {
+        uri: format!("spotify:track:{i}"),
+        title: title.into(),
+        artist: artist.into(),
+        duration_ms: 180_000 + i * 7_000,
+    };
+    let mut songs = vec![
+        song(0, "Low Season", "Harbor Lights"),
+        song(1, "Glass Orchard", "Wren & Field"),
+        Listed::default(),
+        song(3, LONG, LONG),
+        song(4, "Night Ferry", "Harbor Lights"),
+    ];
+    songs.extend((5..50).map(|i| song(i, &format!("Song {i}"), "The Quiet Engines")));
+    let one = || One {
+        name: "Rainy Sundays",
+        songs: &songs,
+        total: Some(212),
+        loading: false,
+        whole: true,
+        starting: None,
+        enqueued: None,
+    };
+    let view = |shown| playlists::View {
+        shown,
+        can_play: true,
+        can_enqueue: true,
+        now: "spotify:track:1",
+        error: None,
+        scroll: 0.0,
+    };
+    let show = |name: &str, hover, view| save(&format!("playlists-{name}"), hover, &View::Playlists(view));
+    show("all", Some(playlists::LIST + 1), view(Shown::All(&all)))?;
+    let end = playlists::max_scroll(&Shown::All(&all), false);
+    show("all-end", None, playlists::View { scroll: end, ..view(Shown::All(&all)) })?;
+    show("signed-out", None, view(Shown::SignedOut))?;
+    show("loading", None, view(Shown::Nothing { loading: true }))?;
+    let error = Some("The sign-in to Spotify has ended. Sign in again on the Music page.");
+    show("error", None, playlists::View { error, ..view(Shown::Nothing { loading: false }) })?;
+    show("one", Some(playlists::SONG + 1), view(Shown::One(one())))?;
+    let busy = One { starting: Some(4), enqueued: Some(0), ..one() };
+    show("one-busy", Some(playlists::ENQUEUE + 1), view(Shown::One(busy)))?;
+    let more = || One { loading: true, ..one() };
+    let end = playlists::max_scroll(&Shown::One(more()), false);
+    show("one-end", None, playlists::View { scroll: end, ..view(Shown::One(more())) })?;
+    let long = One { name: LONG, ..one() };
+    show("one-no-soloist", None, playlists::View { can_play: false, ..view(Shown::One(long)) })?;
+    let empty = || One { songs: &[], total: Some(0), ..one() };
+    show("one-empty", None, view(Shown::One(empty())))?;
+    let error = Some("Spotify does not say what is in this playlist, but you can still play it.");
+    let closed = One { total: None, ..empty() };
+    show("one-closed", None, playlists::View { error, ..view(Shown::One(closed)) })
+}
+
 fn other_shots() -> Result<()> {
     let wide = draw_cover(&picture(192, 108), 1.0);
     let program = || Program {
+        tabs: false,
         title: "How lighthouses are built",
         artist: "A channel about buildings",
         app: "msedge",
@@ -215,6 +287,9 @@ fn other_shots() -> Result<()> {
     let (song, long) = (paused("Lighthouse"), paused(LONG));
     save("program-spotify", None, &View::Program(Program { spotify: Some(&song), ..program() }))?;
     save("program-spotify-long", Some(player::RESUME), &View::Program(Program { spotify: Some(&long), ..program() }))?;
+
+    save("program-tabs", None, &View::Program(Program { tabs: true, spotify: Some(&long), ..program() }))?;
+    save("idle", None, &View::Idle(Note::about(&Link::On, true, "command-center")))?;
 
     let why = "Soloist ended by itself. Trying again. Check the API key and the installed version if this goes on.";
     for (name, link, logged_in) in [
@@ -236,31 +311,36 @@ fn page_shots() -> Result<()> {
         logged_in,
         player: player.into(),
         device: "command-center".into(),
+        signed_in: SignedIn::Yes,
     };
+    let with = |signed_in| Info { signed_in, ..info(Link::On, true, "Spotify, on this PC") };
     let on = || info(Link::On, true, "Spotify, on this PC");
     let path = r"C:\Users\somebody\.local\bin\soloist.exe";
     let typed = |focus, key: &str| {
-        let mut form = Form::new(path);
+        let mut form = Form::new(path, ID);
         form.focus = Some(Focus::Key);
         key.chars().for_each(|c| drop(form.input(&Input::Char(c))));
         form.focus = focus;
         form
     };
     let form = |busy, result| {
-        let mut form = Form::new(path);
+        let mut form = Form::new(path, ID);
         (form.busy, form.result) = (busy, result);
         form
     };
     let why = "Soloist did not take the key: it is not valid, or it belongs to an account without Premium.";
     for (name, hover, info, form) in [
-        ("page", None, on(), Form::new(path)),
+        ("page", None, on(), Form::new(path, ID)),
         ("page-typing", Some(page::SAVE_KEY), on(), typed(Some(Focus::Key), "an invented key")),
         ("page-path", Some(page::SAVE_PATH), on(), typed(Some(Focus::Path), "")),
         ("page-busy", None, info(Link::Starting, false, "Nothing"), form(true, None)),
         ("page-saved", None, on(), form(false, Some(Ok(())))),
         ("page-refused", None, info(Link::On, false, "msedge"), form(false, Some(Err(why.into())))),
-        ("page-missing", Some(page::RETRY), info(Link::Missing, false, "Nothing"), Form::new("")),
-        ("page-failed", None, info(Link::Failed(why.repeat(4)), false, LONG), Form::new(&path.repeat(4))),
+        ("page-signed-out", Some(page::SIGN_IN), with(SignedIn::No(None)), Form::new(path, ID)),
+        ("page-waiting", None, with(SignedIn::Waiting), Form::new(path, ID)),
+        ("page-not-allowed", None, with(SignedIn::No(Some(why.into()))), Form::new(path, "")),
+        ("page-missing", Some(page::RETRY), info(Link::Missing, false, "Nothing"), Form::new("", "")),
+        ("page-failed", None, info(Link::Failed(why.repeat(4)), false, LONG), Form::new(&path.repeat(4), "")),
     ] {
         let view = page::View { info, form };
         let (w, h) = Page::OVERLAY;

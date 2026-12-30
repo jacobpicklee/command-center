@@ -50,6 +50,8 @@ pub struct Modules {
 pub struct Music {
     /// Full path of `soloist.exe`, or only its name to look for it on PATH.
     pub soloist: String,
+    /// Of the user's own app at Spotify, for playlists. It is no secret. Empty without one.
+    pub client_id: String,
 }
 
 /// What the Games pages list. Tokens and passwords are never in here.
@@ -96,7 +98,7 @@ impl Default for Hotkeys {
 
 impl Default for Music {
     fn default() -> Music {
-        Music { soloist: "soloist.exe".into() }
+        Music { soloist: "soloist.exe".into(), client_id: String::new() }
     }
 }
 

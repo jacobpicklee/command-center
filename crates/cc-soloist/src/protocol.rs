@@ -39,6 +39,11 @@ pub fn messages(command: &Command) -> Result<Vec<Value>, String> {
                 json!({"type": "command", "command": set, "enabled": on}),
             ]);
         }
+        Command::Start(uri) | Command::Enqueue(uri) if !uri.starts_with("spotify:") => {
+            return Err("This is nothing that Spotify can play.".into());
+        }
+        Command::Start(uri) => json!({"command": "play", "uri": uri}),
+        Command::Enqueue(uri) => json!({"command": "add_to_queue", "uri": uri}),
         Command::Activate => json!({"command": "activate"}),
     };
     let mut one = one;

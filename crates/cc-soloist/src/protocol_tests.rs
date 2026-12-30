@@ -16,6 +16,11 @@ fn every_command_has_its_message() {
     assert_eq!(one(Command::Volume(0))["volume"], 0);
     assert_eq!(one(Command::Volume(100))["volume"], 100);
     assert!(messages(&Command::Volume(101)).is_err());
+    let start = one(Command::Start("spotify:playlist:a".into()));
+    assert_eq!(start, json!({"type": "command", "command": "play", "uri": "spotify:playlist:a"}));
+    let enqueue = one(Command::Enqueue("spotify:track:b".into()));
+    assert_eq!(enqueue, json!({"type": "command", "command": "add_to_queue", "uri": "spotify:track:b"}));
+    assert!(messages(&Command::Start("https://example.com".into())).is_err());
 }
 
 #[test]

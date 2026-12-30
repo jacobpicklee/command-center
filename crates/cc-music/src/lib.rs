@@ -1,15 +1,19 @@
-//! What is playing, and the player. Spotify through Soloist first, and otherwise what Windows says is playing.
+//! What is playing, and the player. Spotify through Soloist first, and otherwise what Windows says is playing. The
+//! user's playlists come from Spotify's Web API.
 //!
 //! While nothing is open it only listens, and tells the other modules what plays. Everything the player, the page and
 //! the widget draw is made when they are seen and dropped when they are not.
 
 mod choice;
+mod library;
 mod output;
 // Public for `examples/shots.rs`.
 #[doc(hidden)]
 pub mod page;
 #[doc(hidden)]
 pub mod player;
+#[doc(hidden)]
+pub mod playlists;
 mod spotify;
 #[doc(hidden)]
 pub mod widget;
@@ -21,6 +25,7 @@ use cc_core::{
 use cc_soloist::{Can, Command, Link, Settings, Soloist, State, Status, now_ms};
 use cc_sys::{audio, media};
 use choice::{Activity, Choice, Source};
+use library::{Library, News};
 use output::Output;
 use page::{Form, Info, Wish};
 use player::{Note, Tab};
@@ -53,6 +58,7 @@ enum Msg {
     /// The old Soloist is gone, so a new one can start.
     Stopped,
     KeySaved(std::result::Result<(), String>),
+    Library(News),
 }
 
 struct Panel {
@@ -93,6 +99,7 @@ struct Music {
     program: Option<media::State>,
     _audio: Option<audio::Audio>,
     choice: Choice,
+    library: Library,
     /// What was last broadcast.
     told: Option<Option<Playing>>,
     /// The small cover, and what it was made from.
@@ -126,7 +133,7 @@ pub fn load_with(ctx: &Ctx, settings: fn(&str) -> Settings) -> Result<Box<dyn Mo
         soloist: None,
         run: 0,
         stopping: false,
-        form: Form::new(&executable),
+        form: Form::new(&executable, &ctx.config().music.client_id),
         executable,
         name: String::new(),
         spotify: Spotify::default(),
@@ -134,6 +141,7 @@ pub fn load_with(ctx: &Ctx, settings: fn(&str) -> Settings) -> Result<Box<dyn Mo
         program: None,
         _audio: watch.inspect_err(|e| log!("cannot watch the output device: {e}")).ok(),
         choice: Choice::default(),
+        library: Library::default(),
         told: None,
         small: None,
         panel: None,
@@ -141,6 +149,7 @@ pub fn load_with(ctx: &Ctx, settings: fn(&str) -> Settings) -> Result<Box<dyn Mo
         page_open: false,
     };
     music.start();
+    music.follow_client_id();
     music.show_page();
     music.show_widget();
     Ok(Box::new(music))
@@ -148,6 +157,7 @@ pub fn load_with(ctx: &Ctx, settings: fn(&str) -> Settings) -> Result<Box<dyn Mo
 
 impl Drop for Music {
     fn drop(&mut self) {
+        self.library.give_up();
         self.ctx.broadcast(System::Playing(None));
     }
 }
@@ -217,13 +227,14 @@ impl Music {
 
     /// With another path, the Soloist that runs has to go first: there can be only one. That may take a second.
     fn follow_config(&mut self) {
+        self.follow_client_id();
         let executable = self.ctx.config().music.soloist.clone();
         if executable == self.executable {
             return;
         }
         self.executable = executable;
         if !self.page_open {
-            self.form.reset(&self.executable);
+            self.form.reset(&self.executable, self.library.client_id());
         }
         if self.stopping {
             return;
@@ -276,6 +287,7 @@ impl Music {
                 self.form.result = Some(result);
                 self.show_page();
             }
+            Msg::Library(news) => self.news(news),
         }
     }
 
@@ -288,6 +300,7 @@ impl Music {
         };
         self.choice.update(self.spotify.activity(), program, self.panel.is_some());
         self.tell();
+        self.look_at_library(false);
         self.draw();
         if self.page_open {
             self.show_page();
@@ -356,6 +369,7 @@ impl Music {
         match self.ctx.surface(Kind::Panel, place(&monitor, player::HEIGHT), &monitor) {
             Ok(surface) => {
                 self.panel = Some(Panel { surface, monitor, tab: Tab::Playing, scroll: 0.0, cover: Cover::default() });
+                self.look_at_library(true);
                 self.draw();
             }
             Err(e) => log!("no player: {e}"),
@@ -366,6 +380,7 @@ impl Music {
         // What the seek bar shows is what the user wanted, also when the player is closed right after.
         self.send_seek();
         self.panel = None;
+        self.library.close();
         self.ctx.cancel(TICK);
         self.changed();
     }
@@ -385,7 +400,16 @@ impl Music {
         if self.panel.is_none() {
             return false;
         }
-        let (cover, device) = (self.cover().cloned(), self.device());
+        let (cover, device, tabs) = (self.cover().cloned(), self.device(), self.has_tabs());
+        let can_play = self.can_start();
+        let error = self.library.error.clone().or_else(|| self.spotify.state().error.clone());
+        let end = playlists::max_scroll(&self.library.shown(), error.is_some());
+        let far = self.library.scroll();
+        *far = far.clamp(0.0, end).round();
+        let far = *far;
+        if self.panel.as_ref().is_some_and(|p| tabs && p.tab == Tab::Playlists) {
+            self.load_more();
+        }
         let Some(panel) = &mut self.panel else { return false };
         panel.cover.follow(cover, player::COVER, player::COVER_RADIUS, panel.monitor.scale);
         let Panel { surface, monitor, tab, scroll, cover } = panel;
@@ -394,11 +418,20 @@ impl Music {
         let playback = &state.playback;
         *scroll = scroll.clamp(0.0, player::max_scroll(playback.queue.len(), state.error.is_some())).round();
         let mut moves = false;
+        let tab = if tabs { *tab } else { Tab::Playing };
         let view = match (self.choice.now(), &self.program) {
-            (Some(Source::Spotify), _) => {
-                moves = *tab == Tab::Playing && state.link == Link::On && playback.status == Status::Playing;
+            _ if tab == Tab::Playlists => player::View::Playlists(playlists::View {
+                shown: self.library.shown(),
+                can_play,
+                can_enqueue: can_play && playback.is_active,
+                now: &playback.track.uri,
+                error: error.as_deref(),
+                scroll: far,
+            }),
+            (source, _) if source == Some(Source::Spotify) || tab == Tab::Next => {
+                moves = tab == Tab::Playing && state.link == Link::On && playback.status == Status::Playing;
                 player::View::Spotify(player::Spotify {
-                    tab: *tab,
+                    tab,
                     playback,
                     live: state.link == Link::On,
                     plays_here: self.spotify.plays_here(),
@@ -406,13 +439,15 @@ impl Music {
                     can_jump: self.spotify.can_jump(),
                     target: self.spotify.target(),
                     cover,
+                    liked: self.library.heart(&playback.track.uri),
                     position_ms: self.spotify.position(now_ms()),
                     volume: self.spotify.volume(),
-                    error: state.error.as_deref(),
+                    error: error.as_deref(),
                     scroll: *scroll,
                 })
             }
             (Some(Source::Program), Some(program)) => player::View::Program(player::Program {
+                tabs,
                 title: &program.title,
                 artist: &program.artist,
                 app: &program.app,
@@ -422,6 +457,7 @@ impl Music {
                 can_next: program.can_next,
                 spotify: self.spotify.can_toggle().then_some(&playback.track).filter(|t| !t.title.is_empty()),
             }),
+            _ if tabs => player::View::Idle(Note::about(&state.link, true, &device)),
             _ => player::View::Note(Note::about(&state.link, playback.logged_in, &device)),
         };
         surface.set_rect(place(monitor, player::height(&view)));
@@ -436,9 +472,18 @@ impl Music {
             SEEK_SETTLED => self.spotify.settle_seek(),
             VOLUME_SETTLED => self.spotify.settle_volume(),
             JUMP_SETTLED => self.spotify.give_up_jump(),
+            library::SIGN_IN_OVER => {
+                self.library.give_up();
+                self.show_page();
+            }
             _ => return,
         }
         self.draw();
+    }
+
+    /// Whether there is more to see than what plays.
+    fn has_tabs(&self) -> bool {
+        self.showing_spotify() || self.can_start()
     }
 
     fn showing_spotify(&self) -> bool {
@@ -464,6 +509,7 @@ impl Music {
     }
 
     fn key(&mut self, vk: u16) {
+        const BACKSPACE: u16 = 0x08;
         const SPACE: u16 = 0x20;
         const PAGE_UP: u16 = 0x21;
         const PAGE_DOWN: u16 = 0x22;
@@ -473,8 +519,15 @@ impl Music {
         const DOWN: u16 = 0x28;
         match vk {
             SPACE => self.toggle(),
-            LEFT => self.turn_to(Tab::Playing),
-            RIGHT => self.turn_to(Tab::Next),
+            BACKSPACE => _ = self.library.back(),
+            LEFT | RIGHT => {
+                let Some(now) = self.panel.as_ref().map(|p| p.tab) else { return };
+                if vk == RIGHT {
+                    self.turn_to(Tab::ALL[(now as usize + 1).min(2)]);
+                } else if now != Tab::Playlists || !self.library.back() {
+                    self.turn_to(Tab::ALL[(now as usize).saturating_sub(1)]);
+                }
+            }
             UP => self.scroll(-player::ROW),
             DOWN => self.scroll(player::ROW),
             PAGE_UP => self.scroll(-4.0 * player::ROW),
@@ -488,24 +541,24 @@ impl Music {
             && panel.tab != tab
         {
             (panel.tab, panel.scroll) = (tab, 0.0);
+            self.look_at_library(tab == Tab::Playlists);
         }
     }
 
     fn scroll(&mut self, by: f32) {
-        if let Some(panel) = &mut self.panel
-            && panel.tab == Tab::Next
-        {
-            panel.scroll += by;
+        match &mut self.panel {
+            Some(panel) if panel.tab == Tab::Next => panel.scroll += by,
+            Some(panel) if panel.tab == Tab::Playlists => *self.library.scroll() += by,
+            _ => {}
         }
     }
 
     /// Down goes to the queue and through it. Up goes back to its top, and from there to what is playing.
     fn wheel(&mut self, delta: f32) {
-        if !self.showing_spotify() {
-            return;
-        }
         let Some(panel) = &self.panel else { return };
         match panel.tab {
+            Tab::Playlists => self.scroll(-2.0 * delta * player::ROW),
+            _ if !self.showing_spotify() => {}
             Tab::Playing if delta < 0.0 => self.turn_to(Tab::Next),
             Tab::Next if delta > 0.0 && panel.scroll <= 0.0 => self.turn_to(Tab::Playing),
             _ => self.scroll(-delta * player::ROW),
@@ -539,9 +592,18 @@ impl Music {
 
     fn click(&mut self, id: Id) {
         const TAB_NEXT: Id = player::TAB + 1;
+        const TAB_PLAYLISTS: Id = player::TAB + 2;
         match id {
             player::TAB => return self.turn_to(Tab::Playing),
             TAB_NEXT => return self.turn_to(Tab::Next),
+            TAB_PLAYLISTS => return self.turn_to(Tab::Playlists),
+            playlists::BACK => _ = self.library.back(),
+            playlists::PLAY => return self.play_list(false),
+            playlists::SHUFFLE => return self.play_list(true),
+            playlists::LIST..playlists::SONG => return self.open_list((id - playlists::LIST) as usize),
+            playlists::SONG..playlists::ENQUEUE => return self.play_song((id - playlists::SONG) as usize),
+            playlists::ENQUEUE.. => return self.enqueue((id - playlists::ENQUEUE) as usize),
+            player::QUEUE.. => return self.jump((id - player::QUEUE) as usize),
             player::TOGGLE => return self.toggle(),
             player::NEXT => return self.next(),
             // The overlay takes the keyboard, and that closes the player.
@@ -563,13 +625,15 @@ impl Music {
                 let command = self.spotify.mute();
                 self.set_volume(command);
             }
-            player::QUEUE.. => {
-                if let Some(command) = self.spotify.jump((id - player::QUEUE) as usize) {
-                    self.send([command]);
-                    self.ctx.once(JUMP_SETTLED, Duration::from_secs(3));
-                }
-            }
+            player::LIKE => self.like(),
             _ => {}
+        }
+    }
+
+    fn jump(&mut self, index: usize) {
+        if let Some(command) = self.spotify.jump(index) {
+            self.send([command]);
+            self.ctx.once(JUMP_SETTLED, Duration::from_secs(3));
         }
     }
 }
@@ -705,8 +769,13 @@ impl Music {
             (Some(Source::Spotify), _) => "Spotify, paused".into(),
             _ => "Nothing".into(),
         };
-        let info =
-            Info { link: state.link.clone(), logged_in: state.playback.logged_in, player, device: self.device() };
+        let info = Info {
+            link: state.link.clone(),
+            logged_in: state.playback.logged_in,
+            player,
+            device: self.device(),
+            signed_in: self.library.signed_in(),
+        };
         let view = page::View { info, form: self.form.clone() };
         self.ctx.show_page(Page {
             id: PAGE,
@@ -724,13 +793,16 @@ impl Music {
             PageInput::Opened => self.page_open = true,
             PageInput::Closed => {
                 self.page_open = false;
-                self.form.reset(&self.executable);
+                self.form.reset(&self.executable, self.library.client_id());
             }
             PageInput::Input(input) => match self.form.input(&input) {
                 Some(Wish::Path(path)) if path != self.executable => {
                     self.ctx.update_config(|c| c.music.soloist = path);
                 }
                 Some(Wish::Path(_) | Wish::Retry) => self.retry(),
+                Some(Wish::SignIn(client_id)) => self.sign_in(client_id),
+                Some(Wish::SignOut) => self.sign_out(),
+                Some(Wish::GiveUp) => self.library.give_up(),
                 Some(Wish::Key(key)) => {
                     let settings = (self.settings)(&self.executable);
                     self.ctx.worker(move || Msg::KeySaved(cc_soloist::set_up_key(&settings, &key)));

@@ -83,6 +83,10 @@ pub enum Command {
     Volume(u8),
     Shuffle(bool),
     Repeat(Repeat),
+    /// An album, a playlist or a song, from its beginning.
+    Start(String),
+    /// A song, before what comes next by itself.
+    Enqueue(String),
     /// Plays here instead of on another device.
     Activate,
 }

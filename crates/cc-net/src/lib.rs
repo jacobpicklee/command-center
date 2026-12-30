@@ -52,7 +52,7 @@ pub struct Response {
 
 /// How long a server may take until its headers are there, and how long it may stay silent after that.
 const PATIENCE: Duration = Duration::from_secs(10);
-/// How long `get` and `post` may take in all, against a server that sends one byte now and then.
+/// How long `get`, `post`, `put` and `delete` may take in all, against a server that sends one byte now and then.
 const WHOLE: Duration = Duration::from_secs(60);
 
 /// Connections to servers, kept open between calls. Make one for a job and drop it after: it costs memory.
@@ -84,6 +84,14 @@ impl Client {
 
     pub fn post(&self, url: &str, headers: &[Header], body: &[u8], most: usize) -> Result<Response> {
         self.call("POST", url, headers, body, most)
+    }
+
+    pub fn put(&self, url: &str, headers: &[Header], body: &[u8], most: usize) -> Result<Response> {
+        self.call("PUT", url, headers, body, most)
+    }
+
+    pub fn delete(&self, url: &str, headers: &[Header], most: usize) -> Result<Response> {
+        self.call("DELETE", url, headers, &[], most)
     }
 
     /// How long a download would be, without fetching it.

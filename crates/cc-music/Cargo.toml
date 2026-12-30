@@ -8,9 +8,11 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+cc-apps.workspace = true # opens the browser to sign in
 cc-base.workspace = true
 cc-core.workspace = true
 cc-soloist.workspace = true
+cc-spotify.workspace = true
 cc-sys.workspace = true
 
 # The examples start COM, and `live` plays against a media session of its own and counts what it uses.

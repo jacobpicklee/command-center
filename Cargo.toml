@@ -24,6 +24,7 @@ cc-tray = { path = "crates/cc-tray" }
 cc-notify = { path = "crates/cc-notify" }
 cc-wins = { path = "crates/cc-wins" }
 cc-soloist = { path = "crates/cc-soloist" }
+cc-spotify = { path = "crates/cc-spotify" }
 cc-play = { path = "crates/cc-play" }
 cc-discord = { path = "crates/cc-discord" }
 cc-emerald = { path = "crates/cc-emerald" }

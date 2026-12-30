@@ -1,5 +1,6 @@
 //! What the player looks like. Plain data in, pixels out.
 
+use crate::playlists;
 use cc_core::theme::*;
 use cc_core::{Bitmap, Canvas, Id, Look, Rect, Style, paragraph_height};
 use cc_soloist::{Can, Link, Playback, Repeat, Status, Track};
@@ -11,8 +12,8 @@ pub const HEIGHT: f32 = 306.0;
 pub const COVER: f32 = 96.0;
 pub const COVER_RADIUS: f32 = 8.0;
 
+/// The first of three.
 pub const TAB: Id = 1;
-pub const SEEK: Id = 3;
 pub const SHUFFLE: Id = 4;
 pub const PREVIOUS: Id = 5;
 pub const TOGGLE: Id = 6;
@@ -22,20 +23,22 @@ pub const MUTE: Id = 9;
 pub const VOLUME: Id = 10;
 pub const SETTINGS: Id = 11;
 pub const RESUME: Id = 12;
+pub const SEEK: Id = 13;
+pub const LIKE: Id = 14;
 pub const QUEUE: Id = 100;
 
-const PAD_X: f32 = 16.0;
-const PAD_Y: f32 = 14.0;
-const TABS: f32 = 32.0;
+pub(crate) const PAD_X: f32 = 16.0;
+pub(crate) const PAD_Y: f32 = 14.0;
+pub(crate) const TABS: f32 = 32.0;
 const CONTROLS: f32 = 48.0;
 /// Of one entry in the queue.
 pub const ROW: f32 = 46.0;
 const LIST: f32 = HEIGHT - 3.0 * PAD_Y - TABS;
-const ERROR: f32 = 34.0;
+pub(crate) const ERROR: f32 = 34.0;
 /// The line that goes back to Spotify, and the space above it.
 const RESUME_LINE: f32 = 36.0;
 const RESUME_GAP: f32 = 8.0;
-const SMALL: Style = Style::new(11.5, OVERLAY1);
+pub(crate) const SMALL: Style = Style::new(11.5, OVERLAY1);
 const NOTE: Style = Style::new(12.5, SUBTEXT0);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -43,12 +46,20 @@ pub enum Tab {
     #[default]
     Playing,
     Next,
+    Playlists,
+}
+
+impl Tab {
+    pub const ALL: [Tab; 3] = [Tab::Playing, Tab::Next, Tab::Playlists];
 }
 
 pub enum View<'a> {
     Spotify(Spotify<'a>),
     Program(Program<'a>),
     Note(Note),
+    /// The same below the tabs, as there are playlists to start.
+    Idle(Note),
+    Playlists(playlists::View<'a>),
 }
 
 pub struct Spotify<'a> {
@@ -62,6 +73,8 @@ pub struct Spotify<'a> {
     /// The `queue_id` it is going to.
     pub target: Option<&'a str>,
     pub cover: Option<&'a Bitmap>,
+    /// Whether the song is a liked one. `None` if that is not known.
+    pub liked: Option<bool>,
     pub position_ms: u64,
     /// 0 to 100.
     pub volume: u8,
@@ -70,6 +83,8 @@ pub struct Spotify<'a> {
 }
 
 pub struct Program<'a> {
+    /// Whether there is anything on the other tabs.
+    pub tabs: bool,
     pub title: &'a str,
     pub artist: &'a str,
     pub app: &'a str,
@@ -109,7 +124,9 @@ impl Note {
             ),
             Link::On => note(
                 "Nothing is playing",
-                format!("Start something in Spotify and pick “{device}” in its list of devices."),
+                format!(
+                    "Start a playlist here, or something in Spotify with “{device}” picked in its list of devices."
+                ),
                 false,
             ),
         }
@@ -118,7 +135,7 @@ impl Note {
 
 pub fn height(view: &View) -> f32 {
     match view {
-        View::Spotify(_) => HEIGHT,
+        View::Spotify(_) | View::Playlists(_) | View::Idle(_) | View::Program(Program { tabs: true, .. }) => HEIGHT,
         View::Program(v) => {
             let resume = if v.spotify.is_some() { RESUME_GAP + RESUME_LINE } else { 0.0 };
             2.0 * PAD_Y + COVER + 12.0 + CONTROLS + resume
@@ -137,19 +154,24 @@ pub fn max_scroll(entries: usize, error: bool) -> f32 {
 pub fn paint(view: &View, c: &Canvas) {
     c.panel();
     let mut r = c.bounds().inset(PAD_X, PAD_Y);
+    let tab = match view {
+        View::Spotify(v) => Some(v.tab),
+        View::Playlists(_) => Some(Tab::Playlists),
+        View::Idle(_) | View::Program(Program { tabs: true, .. }) => Some(Tab::Playing),
+        _ => None,
+    };
+    if let Some(tab) = tab {
+        c.tabs(TAB, r.take_top(TABS), &["Playing", "Up next", "Playlists"], tab as usize);
+        r.take_top(PAD_Y);
+    }
     match view {
-        View::Spotify(v) => {
-            c.tabs(TAB, r.take_top(TABS), &["Playing", "Up next"], v.tab as usize);
-            r.take_top(PAD_Y);
-            match v.tab {
-                Tab::Playing => playing(v, c, r),
-                Tab::Next => queue(v, c, r),
-            }
-        }
+        View::Spotify(v) if v.tab == Tab::Next => queue(v, c, r),
+        View::Spotify(v) => playing(v, c, r),
+        View::Playlists(v) => playlists::paint(v, c, r),
         View::Program(v) => {
             // A player without a title is named after its program already.
             let app = if v.app == v.title { "" } else { v.app };
-            head(c, r.take_top(COVER), v.cover, [v.title, v.artist, app], None);
+            head(c, r.take_top(COVER), v.cover, [v.title, v.artist, app], None, None);
             r.take_top(12.0);
             let cells = cells(r.take_top(CONTROLS));
             button(c, PREVIOUS, cells[1], '\u{f048}', 17.0, v.can_previous, TEXT);
@@ -160,7 +182,7 @@ pub fn paint(view: &View, c: &Canvas) {
                 resume(track, c, r.take_top(RESUME_LINE));
             }
         }
-        View::Note(note) => {
+        View::Note(note) | View::Idle(note) => {
             c.text(note.title, r.take_top(24.0), Style::new(15.0, TEXT).bold());
             r.take_top(4.0);
             if note.button {
@@ -172,7 +194,14 @@ pub fn paint(view: &View, c: &Canvas) {
     }
 }
 
-fn head(c: &Canvas, mut r: Rect, cover: Option<&Bitmap>, [title, artist, last]: [&str; 3], error: Option<&str>) {
+fn head(
+    c: &Canvas,
+    mut r: Rect,
+    cover: Option<&Bitmap>,
+    [title, artist, last]: [&str; 3],
+    error: Option<&str>,
+    liked: Option<bool>,
+) {
     let place = r.take_left(COVER);
     match cover {
         Some(cover) => c.bitmap(cover, place, 1.0),
@@ -183,7 +212,15 @@ fn head(c: &Canvas, mut r: Rect, cover: Option<&Bitmap>, [title, artist, last]: 
     }
     r.take_left(16.0);
     let mut r = r.inset(0.0, if error.is_some() { 5.0 } else { 10.0 });
-    c.text(title, r.take_top(26.0), Style::new(17.0, TEXT).bold());
+    let mut top = r.take_top(26.0);
+    if let Some(liked) = liked {
+        let heart = top.take_right(26.0);
+        c.button(LIKE, heart);
+        let (glyph, color) = if liked { ('\u{f004}', ACCENT) } else { ('\u{f08a}', OVERLAY1) };
+        c.glyph(glyph, heart, 15.0, color);
+        top.take_right(6.0);
+    }
+    c.text(title, top, Style::new(17.0, TEXT).bold());
     c.text(artist, r.take_top(24.0), Style::new(13.5, SUBTEXT1));
     match error {
         Some(error) => drop(c.paragraph(error, r, SMALL.color(RED), 2)),
@@ -237,7 +274,7 @@ fn playing(v: &Spotify, c: &Canvas, mut r: Rect) {
     let track = &playback.track;
     let elsewhere = live && !playback.is_active && playback.status == Status::Playing;
     let last = if elsewhere { "Playing on another device" } else { &track.album };
-    head(c, r.take_top(COVER), v.cover, [&track.title, &track.artist, last], v.error);
+    head(c, r.take_top(COVER), v.cover, [&track.title, &track.artist, last], v.error, v.liked);
     r.take_top(12.0);
 
     let done = if track.duration_ms == 0 { 0.0 } else { v.position_ms as f32 / track.duration_ms as f32 };
@@ -301,7 +338,7 @@ fn queue(v: &Spotify, c: &Canvas, mut r: Rect) {
     if list.is_empty() {
         let mut middle = r.center(r.w, 44.0);
         c.text("Nothing comes next", middle.take_top(24.0), Style::new(14.0, TEXT).center());
-        c.text("Start an album or a playlist in Spotify", middle, SMALL.center());
+        c.text("Start an album or a playlist", middle, SMALL.center());
         return;
     }
     // Down to the border, so that there is more to see below.
@@ -314,12 +351,16 @@ fn queue(v: &Spotify, c: &Canvas, mut r: Rect) {
             entry(v, c, Rect { y: r.y - v.scroll + i as f32 * ROW, ..row }, i, track);
         }
     });
-    let all = list.len() as f32 * ROW + PAD_Y;
+    bar(c, view, list.len(), v.scroll / max_scroll(list.len(), v.error.is_some()).max(1.0));
+}
+
+/// Where a list with this many rows is, 0 to 1, if not all of them fit into `view`.
+pub(crate) fn bar(c: &Canvas, view: Rect, rows: usize, far: f32) {
+    let all = rows as f32 * ROW + PAD_Y;
     if all > view.h {
         let h = (view.h * view.h / all).max(24.0);
-        let far = v.scroll / max_scroll(list.len(), v.error.is_some()).max(1.0);
-        let y = view.y + far.clamp(0.0, 1.0) * (r.h - h);
-        c.fill(Rect::new(r.right() - 3.0, y, 3.0, h), 1.5, SURFACE1);
+        let y = view.y + far.clamp(0.0, 1.0) * (view.h - PAD_Y + 1.0 - h);
+        c.fill(Rect::new(view.right() - 3.0, y, 3.0, h), 1.5, SURFACE1);
     }
 }
 
@@ -395,6 +436,7 @@ mod tests {
             can_jump: allowed,
             target: None,
             cover: None,
+            liked: allowed.then_some(true),
             position_ms: 0,
             volume: 50,
             error: None,
@@ -406,7 +448,7 @@ mod tests {
     #[test]
     fn controls_do_not_overlap() {
         let areas = areas(Tab::Playing, true, 0, 0.0);
-        assert_eq!(areas.len(), 10, "{areas:?}");
+        assert_eq!(areas.len(), 12, "{areas:?}");
         for (i, (a, ra)) in areas.iter().enumerate() {
             assert!(ra.x >= 0.0 && ra.right() <= WIDTH && ra.bottom() <= HEIGHT, "{a}");
             for (b, rb) in &areas[i + 1..] {
@@ -419,8 +461,8 @@ mod tests {
     #[test]
     fn what_is_not_allowed_cannot_be_clicked() {
         let ids = |tab| areas(tab, false, 5, 0.0).iter().map(|a| a.0).collect::<Vec<_>>();
-        assert_eq!(ids(Tab::Playing), [TAB, TAB + 1]);
-        assert_eq!(ids(Tab::Next), [TAB, TAB + 1]);
+        assert_eq!(ids(Tab::Playing), [TAB, TAB + 1, TAB + 2]);
+        assert_eq!(ids(Tab::Next), [TAB, TAB + 1, TAB + 2]);
     }
 
     #[test]

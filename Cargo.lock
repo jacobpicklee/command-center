@@ -123,9 +123,11 @@ dependencies = [
 name = "cc-music"
 version = "0.1.0"
 dependencies = [
+ "cc-apps",
  "cc-base",
  "cc-core",
  "cc-soloist",
+ "cc-spotify",
  "cc-sys",
  "windows",
 ]
@@ -192,6 +194,16 @@ dependencies = [
 
 [[package]]
 name = "cc-soloist"
+version = "0.1.0"
+dependencies = [
+ "cc-base",
+ "cc-net",
+ "serde_json",
+ "windows",
+]
+
+[[package]]
+name = "cc-spotify"
 version = "0.1.0"
 dependencies = [
  "cc-base",

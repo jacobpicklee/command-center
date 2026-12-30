@@ -8,7 +8,7 @@ command-center                 the exe: module list, overlay, arguments
   │  cc-screenshots  cc-clipboard  cc-switcher  cc-widgets  cc-remote  modules: UI
   │    └─ cc-core              module system, windows, drawing, config
   ├─ cc-shell                  taskbar, guard process, Win key, Alt+Tab
-  └─ cc-apps  cc-sys  cc-tray  cc-notify  cc-wins  cc-soloist  cc-play  cc-discord  cc-emerald  services: no UI
+  └─ cc-apps  cc-sys  cc-tray  cc-notify  cc-wins  cc-soloist  cc-spotify  cc-play  cc-discord  cc-emerald  services: no UI
        ├─ cc-net               HTTPS
        └─ cc-base              small shared types, log
 ```
@@ -26,8 +26,9 @@ on `cc-base`, `cc-net` and `windows`. That way each crate can be built, run and 
 | `cc-tray` | `Tray`: other programs' notification-area icons, and clicks on them |
 | `cc-notify` | `Notifications`, `dnd` |
 | `cc-wins` | `Tracker` of taskbar windows and the order they were used in, `activate`, `minimize`, `close`, `icon` |
-| `cc-net` | `Client`: `get`, `post`, `size` and `download` over HTTPS |
+| `cc-net` | `Client`: `get`, `post`, `put`, `delete`, `size` and `download` over HTTPS |
 | `cc-soloist` | `Soloist`: plays Spotify on this PC |
+| `cc-spotify` | `Account`: the user's playlists and liked songs, through Spotify's Web API. `SignIn` |
 | `cc-play` | `Game` and everything games share: accounts, `check`, `update`, `start`. World of Warcraft, through Battle.net. And how long any game was in front |
 | `cc-discord` | `Session`: friends, new messages and servers of the Discord that runs on this PC |
 | `cc-emerald` | `Player`: a Pokemon Emerald that plays by itself, as pictures and a `Status` |
@@ -94,6 +95,19 @@ polled.
 - The API key goes to Soloist's standard input and nowhere else. Soloist keeps it and the login.
 - `cc-music` shows Spotify whenever it plays. While it does not, any other program that Windows knows to be playing is
   shown, such as a browser.
+
+Soloist cannot say which playlists there are. `cc-spotify` asks Spotify's Web API, through an app that the user
+registered, and only while the player is open or something in it is clicked.
+
+- **Signing in** happens in the browser, without a secret (PKCE). It comes back to a port on this PC that is open only
+  meanwhile, for five minutes at most.
+- **The token** that gets others is in Credential Manager as `command-center:spotify:<client id>`. The one for calls
+  lasts an hour and is in memory only.
+- **Soloist plays everything.** It starts whole playlists itself. It cannot start in the middle of one, so for a single
+  song the Web API is told to play it on the device that Soloist is. Liked songs are no list that can be started, so
+  100 of them are handed over.
+- **Memory.** The names of the playlists stay, 1000 at most. Songs come 50 at a time as they are scrolled to, and go
+  when the list or the player is closed.
 
 ## Screenshots
 

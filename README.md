@@ -31,7 +31,7 @@ Each one loads and unloads on its own from the overlay. With a module off, Windo
 | **Launcher** | Finds apps and files, calculates, and runs commands |
 | **Start** | Search, pinned apps, all apps and power buttons on the Win key |
 | **Center** | Notifications with a calendar, quick settings, and everything your monitors let a PC set: brightness, colors, input, resolution and more |
-| **Music** | Plays Spotify on this PC, with a small player and the queue. Also shows what other programs play |
+| **Music** | Plays Spotify on this PC, with a small player, your playlists and the queue. Also shows what other programs play |
 | **Games** | Updates and starts games, with one account or several at once |
 | **Discord** | Shows new messages and which friends are online, lets you write to them, and opens the channels of your servers |
 | **Screenshots** | Copies pictures of the screen and saves them in your Screenshots folder |
@@ -103,6 +103,16 @@ Needs Spotify Premium, Soloist, which is Spotify's player without a window, and 
 
 Soloist remembers who signed in, so this is needed once. From then on this PC is one of your Spotify devices while
 command-center runs.
+
+To see your playlists and liked songs in the player, and to give songs a heart, sign in to Spotify's Web API as well:
+
+1. In [Spotify's dashboard](https://developer.spotify.com/dashboard), create an app with **Web API** ticked and
+   `http://127.0.0.1:8989/login` as its redirect URI.
+2. Paste its **Client ID** on the Music page, press **Sign in** and agree in the browser. The client secret is not
+   needed, so keep it to yourself.
+
+The songs still play through Soloist. Spotify asks for a new sign-in every six months. It does not show other
+programs what is in the playlists it makes itself, such as Discover Weekly.
 
 ### Games
 

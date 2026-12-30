@@ -34,7 +34,7 @@ installed copy is running.
 | `crates/cc-topbar`, `cc-dock`, `cc-launcher`, `cc-start`, `cc-center`, `cc-music`, `cc-games`, `cc-chat`, `cc-screenshots`, `cc-clipboard`, `cc-switcher`, `cc-widgets` | The modules' UI |
 | `crates/cc-remote` | The page for the phone, in `page/`, and the small server behind it |
 | `crates/cc-core` | Module system, windows, drawing, theme, config, menus, text field, shortcuts |
-| `crates/cc-apps`, `cc-sys`, `cc-tray`, `cc-notify`, `cc-wins`, `cc-soloist`, `cc-play`, `cc-discord`, `cc-emerald` | Services without UI |
+| `crates/cc-apps`, `cc-sys`, `cc-tray`, `cc-notify`, `cc-wins`, `cc-soloist`, `cc-spotify`, `cc-play`, `cc-discord`, `cc-emerald` | Services without UI |
 | `crates/cc-net` | HTTPS |
 | `crates/cc-shell` | Hiding the taskbar, the guard process, the Win key, Alt+Tab and the volume keys |
 | `crates/cc-base` | `log!`, `Image`, `Callback`, paths, `no_panic`. No UI |
