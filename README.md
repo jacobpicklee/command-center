@@ -64,7 +64,7 @@ Good to know:
   [Development](docs/development.md#discords-library).
 - **Emerald:** a widget with a Pokémon game that plays by itself for as long as the widget can be seen, also behind other
   windows. It follows the story up to the Champion and catches new Pokémon it meets on the way. After that it goes
-  looking for the ones it is missing. The cup counts its badges, the star the Pokémon it has caught, the last one its
+  looking for the ones it is missing, also with a fishing rod, and then for shiny ones. The cup counts its badges, the star the Pokémon it has caught, the last one its
   Poké Balls. Playing on this PC helps it: every ten minutes with a game in front earn it an Ultra Ball, counted in
   yellow, which it keeps for the ones that are hard to catch. The button pauses it. It needs files that do not come with
   the program, see
