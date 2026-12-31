@@ -4,6 +4,7 @@ mod catalog;
 mod com;
 mod filter;
 mod fuzzy;
+mod helper;
 mod icon;
 mod launch;
 mod scan;
@@ -15,6 +16,7 @@ use std::path::PathBuf;
 
 pub use catalog::Catalog;
 pub use fuzzy::{Match, fuzzy};
+pub use helper::{ARGUMENT as SHELL, serve};
 pub use icon::{icon, icon_for_file};
 pub use launch::{ARGUMENT as OPEN, launch, open, open_from_arguments, open_with, show_in_folder};
 pub use usage::Usage;

@@ -10,16 +10,44 @@ use windows::core::Interface;
 
 use crate::App;
 use crate::com::{Com, item_for_app, item_for_path};
+use crate::helper::{self, Ask, Failed};
 
 /// Blocks while the shell loads it, so call from a worker. `px` is capped at 512.
 pub fn icon(app: &App, px: u32) -> Option<Image> {
+    let ask = || Ask::App { kind: app.kind, id: app.id.clone(), px };
+    from_helper(ask).unwrap_or_else(|| of_app(app, px))
+}
+
+/// The same for any file or folder.
+pub fn icon_for_file(path: &Path, px: u32) -> Option<Image> {
+    let ask = || Ask::File { path: path.to_string_lossy().into_owned(), px };
+    from_helper(ask).unwrap_or_else(|| of_file(path, px))
+}
+
+/// What the helper found. `None` if there is none to ask, as in tests and examples: then it is read right here.
+fn from_helper(ask: impl FnOnce() -> Ask) -> Option<Option<Image>> {
+    match helper::picture(crate::launch::helper()?, &ask()) {
+        Ok(image) => Some(image),
+        Err(Failed::NoHelper(e)) => {
+            cc_base::log!("an icon is read in this process: {e}");
+            None
+        }
+        // Whatever ended the helper would be in this process next.
+        Err(e) => {
+            cc_base::log!("no icon: {e}");
+            Some(None)
+        }
+    }
+}
+
+/// In this process.
+pub(crate) fn of_app(app: &App, px: u32) -> Option<Image> {
     let _com = Com::init();
     let item = item_for_app(app).ok()?;
     render(&item.cast().ok()?, px)
 }
 
-/// The same for any file or folder.
-pub fn icon_for_file(path: &Path, px: u32) -> Option<Image> {
+pub(crate) fn of_file(path: &Path, px: u32) -> Option<Image> {
     let _com = Com::init();
     let item = item_for_path(path.to_str()?).ok()?;
     render(&item.cast().ok()?, px)

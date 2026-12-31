@@ -6,6 +6,7 @@
 //!     apps --windows         say which app each open window belongs to
 //!     apps --sheet <bmp>     draw every icon into one picture
 //!     apps --launch <name> [--admin]
+//!     apps --apart ...       the same, with a helper that reads the list and the icons, as in the program
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -27,7 +28,15 @@ use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextW, GetWi
 use windows::core::{BOOL, PWSTR};
 
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|a| a == cc_apps::SHELL) {
+        std::process::exit(i32::from(cc_apps::serve().is_err()));
+    }
+    // As in the program: a helper reads the list and the icons.
+    if args.first().is_some_and(|a| a == "--apart") {
+        args.remove(0);
+        cc_apps::open_with(std::env::current_exe().expect("this program's path"));
+    }
     let before = memory();
     let (send, changes) = channel();
     let start = Instant::now();

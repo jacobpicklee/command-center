@@ -21,7 +21,7 @@ on `cc-base`, `cc-net` and `windows`. That way each crate can be built, run and 
 | `cc-base` | `Image`, `Callback<T>`, `log!`, `no_panic`, `keep_mta`, wide strings, data and config folders |
 | `cc-core` | `Module`, `Ctx`, `App`, `Surface`, `Canvas`, `Menu`, `Tip`, `TextField`, `Config`, `theme`, `shot` |
 | `cc-shell` | `taskbar::HiddenTaskbar`, `guard::Guard`, `keys::claim`, `keys::claim_switching` |
-| `cc-apps` | `Catalog` of installed apps, `icon`, `launch`, `open`, `fuzzy`, `Usage` |
+| `cc-apps` | `Catalog` of installed apps, `icon`, `launch`, `open`, `fuzzy`, `Usage`, `serve` for its helper |
 | `cc-sys` | `audio`, `media`, `network`, `bluetooth`, `disks`, `load`, `monitors`, `processes`, `session` (lock, sleep, restart and so on) |
 | `cc-tray` | `Tray`: other programs' notification-area icons, and clicks on them |
 | `cc-notify` | `Notifications`, `dnd` |
@@ -83,6 +83,17 @@ To open an app, file or folder, the shell loads its search parser, word lists an
 the program that asks, and never unloads them. `cc-apps` therefore starts the same exe again with `--open` and the thing
 to open. That copy takes everything with it when it ends, a moment later. Tests and examples have no such exe and
 open things in their own process.
+
+Reading the app list and icons is the same: the shell's app database, its picture decoders and other programs' icon
+handlers come to about 9 MB in the program that asks. So `cc-apps` starts the exe with `--shell` for them, and that
+helper answers over its standard input and output.
+
+- It stays for 5 seconds after the last question, so the bursts of icons for one panel find the same one. A batch
+  arrives about 50 ms later than it would from our own process.
+- If it gives no answer for 30 seconds, it is ended. An icon it failed over is missing, and is not read in our
+  process instead: whatever ended the helper would be in the program next. The app list is asked for a second time.
+- If it does not start at all, both are read in our own process, as in tests and examples.
+- Watching for new apps stays in the program, as it has to be there all the time. That is about 1 MB.
 
 ## Music
 
@@ -318,7 +329,9 @@ state and hears `Shown`, `Hidden` and input. If that module is turned off or fai
 - **Emerald** is a part of its own in `cc-games`, and the only widget that moves all the time.
 - **This PC** is a part of its own in `cc-center`. Windows does not tell how busy it is, so `cc_sys::load` is asked every
   two seconds, on a worker, and only between `Shown` and `Hidden`. Its numbers for the graphics card come from the
-  graphics kernel (`D3DKMTQueryStatistics`), without a D3D device or performance counters.
+  graphics kernel (`D3DKMTQueryStatistics`), without a D3D device or performance counters. A real card takes a quarter
+  of a millisecond for each of its engines, and most are never used. So those that have never run are asked only in
+  every 15th reading, and one that starts for the first time shows half a minute late at most.
 
 ## Remote
 

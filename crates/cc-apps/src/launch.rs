@@ -25,10 +25,15 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 static HELPER: OnceLock<PathBuf> = OnceLock::new();
 
-/// From now on `exe` opens things, started with [`ARGUMENT`] and what [`open_from_arguments`] wants. Without this,
-/// as in tests and examples, they are opened right here.
+/// From now on `exe` opens things, started with [`ARGUMENT`] and what [`open_from_arguments`] wants. It also reads
+/// the app list and icons, started with [`crate::SHELL`]. Without this, as in tests and examples, all of that happens
+/// right here.
 pub fn open_with(exe: PathBuf) {
     let _ = HELPER.set(exe);
+}
+
+pub(crate) fn helper() -> Option<&'static Path> {
+    HELPER.get().map(PathBuf::as_path)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

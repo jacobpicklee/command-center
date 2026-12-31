@@ -63,6 +63,7 @@ until the installed copy starts the next time.
 | `--quit` | Ends the running copy the normal way |
 | `--restore` | Puts the Windows taskbar back, whatever state things are in |
 | `--open ...` | Used by the program itself to open apps, files and folders |
+| `--shell` | Used by the program itself to read the app list and icons |
 | `--guard ...` | Used by the program itself to start its guard process |
 
 ## Install

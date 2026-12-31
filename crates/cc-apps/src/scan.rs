@@ -29,7 +29,26 @@ pub(crate) struct Entry {
     pub has_args: bool,
 }
 
-/// Every app, sorted by name. Fails rather than return half a list.
+/// Every app, sorted by name. Fails rather than return half a list. The helper reads it if there is one, a second
+/// one if the first has failed.
+pub(crate) fn scan_apart() -> Result<Vec<Entry>> {
+    let Some(exe) = crate::launch::helper() else { return scan() };
+    let mut last = None;
+    for _ in 0..2 {
+        match crate::helper::list(exe) {
+            Ok(entries) => return Ok(entries),
+            Err(crate::helper::Failed::NoHelper(e)) => {
+                cc_base::log!("the app list is read in this process: {e}");
+                return scan();
+            }
+            Err(e) => last = Some(e),
+        }
+    }
+    let why = last.map(|e| e.to_string()).unwrap_or_default();
+    Err(windows::core::Error::new(windows::Win32::Foundation::E_FAIL, why))
+}
+
+/// In this process.
 pub(crate) fn scan() -> Result<Vec<Entry>> {
     let mut entries = apps_folder()?;
     start_menu(&mut entries);

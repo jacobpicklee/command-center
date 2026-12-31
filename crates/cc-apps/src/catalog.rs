@@ -11,7 +11,7 @@ use windows::Win32::System::Threading::{CreateEventW, SetEvent};
 use windows::core::{Error, Result};
 
 use crate::com::Com;
-use crate::scan::{Entry, scan};
+use crate::scan::{Entry, scan_apart};
 use crate::{App, watch, window};
 
 /// The worker in use. Several modules want the apps at once, and one list in memory is enough.
@@ -47,7 +47,7 @@ impl Shared {
 
     /// A failed scan keeps the old list.
     fn reload(&self) {
-        let changed = match scan() {
+        let changed = match scan_apart() {
             Ok(entries) => {
                 let apps: Vec<App> = entries.iter().map(|e| e.app.clone()).collect();
                 let changed = *self.snapshot().apps != apps;

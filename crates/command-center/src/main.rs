@@ -4,6 +4,7 @@
 //! - `--quit`: end the running copy normally
 //! - `--restore`: put the Windows taskbar back, whatever state things are in
 //! - `--open ...`: used by the program itself, see `cc_apps::open_with`
+//! - `--shell`: used by the program itself, see `cc_apps::serve`
 //! - `--discord-friends`: used by the program itself, see `cc_discord::helper`
 //! - `--emerald`: used by the program itself, see `cc_emerald::helper`
 //! - `--guard ...`: used by the program itself, see `cc_shell::guard`
@@ -133,6 +134,7 @@ fn main() {
         Some(cc_chat::HELPER) => cc_chat::helper(),
         Some(cc_games::emerald::HELPER) => cc_games::emerald::helper(),
         Some(cc_apps::OPEN) => report(cc_apps::open_from_arguments(args.get(1..).unwrap_or_default())),
+        Some(cc_apps::SHELL) => i32::from(cc_apps::serve().is_err()),
         Some("--restore") => report(taskbar::restore()),
         Some("--quit") => i32::from(!windows_bits::ask_to_quit()),
         _ => report(run()),
