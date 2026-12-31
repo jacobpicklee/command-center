@@ -94,8 +94,8 @@ impl Gauges {
 
     /// On a worker, because the graphics driver may let us wait.
     fn ask(&self) {
-        let round = self.round;
-        self.ctx.worker(move || Msg { round, reading: load::read() });
+        let (round, before) = (self.round, self.before.clone());
+        self.ctx.worker(move || Msg { round, reading: before.as_ref().map_or_else(load::read, load::next) });
     }
 
     /// Only now the next question is due, so there is never more than one.

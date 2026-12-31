@@ -18,6 +18,9 @@ use windows::Win32::System::Threading::GetSystemTimes;
 const MOST_CARDS: usize = 16;
 /// Parts of one card that are looked at. Real ones have up to about 30.
 const MOST_ENGINES: u32 = 64;
+/// Engines that have never run are asked only in every so many readings. A real card takes a quarter of a millisecond
+/// for each, and most of its engines are never used.
+const ALL_EVERY: u32 = 15;
 
 /// What Windows had counted at one moment. What it did not say is `None`, or missing.
 #[derive(Clone, Debug)]
@@ -26,6 +29,8 @@ pub struct Reading {
     engines: Vec<Engine>,
     memory: Option<f32>,
     disk: Option<Disk>,
+    /// How many readings ago every engine was asked.
+    since_all: u32,
 }
 
 /// All processors together, in 100 ns.
@@ -65,14 +70,31 @@ pub struct Load {
     pub disk: Option<f32>,
 }
 
-/// For a worker: the graphics driver takes about 10 ms to answer, and much longer while it restarts.
+/// For a worker: the graphics driver takes some milliseconds to answer, and much longer while it restarts.
 pub fn read() -> Reading {
+    reading(None)
+}
+
+/// The reading after `before`, which costs less: an engine that had never run is not asked every time. One that
+/// starts for the first time shows half a minute late at most.
+pub fn next(before: &Reading) -> Reading {
+    reading(Some(before))
+}
+
+fn reading(before: Option<&Reading>) -> Reading {
+    let since_all = before.map_or(0, |b| (b.since_all + 1) % ALL_EVERY);
     Reading {
         cpu: cpu(),
-        engines: engines(),
+        engines: engines(before.filter(|_| since_all != 0).map_or(&[], |b| &b.engines)),
         memory: memory().map(|m| m.used as f32 / m.total as f32),
         disk: disks::system(),
+        since_all,
     }
+}
+
+/// What is known of an engine that need not be asked now: it had never run.
+fn idle(known: &[Engine], card: (u32, i32), number: u32) -> Option<Engine> {
+    known.iter().find(|e| (e.card, e.number) == (card, number) && e.busy == 0).copied()
 }
 
 impl Reading {
@@ -121,7 +143,8 @@ pub fn memory() -> Option<Memory> {
 }
 
 /// Asks the graphics kernel itself. The performance counters say the same, but load far more into the program.
-fn engines() -> Vec<Engine> {
+/// Engines that are in `known` and had never run are taken from there.
+fn engines(known: &[Engine]) -> Vec<Engine> {
     let mut cards = [D3DKMT_ADAPTERINFO::default(); MOST_CARDS];
     let mut list = D3DKMT_ENUMADAPTERS2 { NumAdapters: MOST_CARDS as u32, pAdapters: cards.as_mut_ptr() };
     if unsafe { D3DKMTEnumAdapters2(&mut list) }.is_err() {
@@ -130,9 +153,12 @@ fn engines() -> Vec<Engine> {
     let mut engines = Vec::new();
     for card in cards.iter().take(list.NumAdapters as usize) {
         let luid = card.AdapterLuid;
+        let id = (luid.LowPart, luid.HighPart);
         for number in 0..engine_count(luid).unwrap_or(0).min(MOST_ENGINES) {
-            if let Some(busy) = busy(luid, number) {
-                engines.push(Engine { card: (luid.LowPart, luid.HighPart), number, busy, at: Instant::now() });
+            if let Some(same) = idle(known, id, number) {
+                engines.push(same);
+            } else if let Some(busy) = busy(luid, number) {
+                engines.push(Engine { card: id, number, busy, at: Instant::now() });
             }
         }
         // Listing them has opened them.
@@ -204,6 +230,35 @@ mod tests {
         assert_eq!(gpu_load(&[], &[]), None);
         // It started counting again.
         assert_eq!(gpu_load(&new, &[engine(3, 0, 0, later)]), Some(0.0));
+    }
+
+    #[test]
+    fn only_engines_that_never_ran_are_left_out() {
+        let start = Instant::now();
+        let known = [engine(1, 0, 0, start), engine(1, 1, 50, start)];
+        assert_eq!(idle(&known, (1, 0), 0).map(|e| e.busy), Some(0));
+        assert!(idle(&known, (1, 0), 1).is_none(), "it has run, so it is asked");
+        assert!(idle(&known, (1, 0), 2).is_none(), "a new engine");
+        assert!(idle(&known, (2, 0), 0).is_none(), "a new card");
+        assert!(idle(&[], (1, 0), 0).is_none());
+        // One that was left out counts as soon as it was asked again, over the time since it was last asked.
+        let later = start + Duration::from_secs(30);
+        assert_eq!(gpu_load(&known, &[engine(1, 0, 150_000_000, later), engine(1, 1, 50, later)]), Some(0.5));
+        assert_eq!(gpu_load(&known, &known), None, "nothing was asked, so no time has passed");
+    }
+
+    #[test]
+    fn every_engine_is_asked_now_and_then() {
+        let mut reading = read();
+        let all = reading.engines.len();
+        let mut rounds = Vec::new();
+        for _ in 0..ALL_EVERY * 2 {
+            reading = next(&reading);
+            assert_eq!(reading.engines.len(), all, "those that were not asked are still there");
+            rounds.push(reading.since_all);
+        }
+        assert_eq!(rounds.iter().filter(|r| **r == 0).count(), 2);
+        assert_eq!(rounds.iter().max(), Some(&(ALL_EVERY - 1)));
     }
 
     #[test]

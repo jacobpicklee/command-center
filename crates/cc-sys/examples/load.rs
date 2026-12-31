@@ -11,13 +11,18 @@ fn main() {
     for _ in 0..seconds {
         std::thread::sleep(Duration::from_secs(1));
         let start = Instant::now();
-        let now = load::read();
+        let now = load::next(&before);
         println!("{:?} in {:?}", now.since(Some(&before)), start.elapsed());
         before = now;
     }
     let first = handles();
+    let start = Instant::now();
     (0..500).for_each(|_| _ = load::read());
     println!("handles before and after 500 readings: {first}, {}", handles());
+    println!("a reading that asks every engine: {:?}", start.elapsed() / 500);
+    let start = Instant::now();
+    (0..500).for_each(|_| before = load::next(&before));
+    println!("a reading after another: {:?}", start.elapsed() / 500);
 }
 
 fn handles() -> u32 {
